@@ -1,0 +1,182 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ACHOTA DRIVES</title>
+<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<canvas id="c"></canvas><div id="speedlines"></div><div id="flash"></div><div id="news"></div>
+<button id="chip" class="chip back-none"></button>
+
+<section id="menu" class="screen on">
+  <h1 class="logo">ACHOTA<span>DRIVES</span></h1>
+  <p id="sel" class="tag"></p>
+  <nav class="mainnav">
+    <button class="btn big" data-go="play">PLAY</button>
+    <button class="btn" data-go="qm">QUICK MATCH</button>
+    <button class="btn" id="rankedbtn">RANKED MATCH</button>
+    <button class="btn" data-go="private">PRIVATE ROOM</button>
+    <button class="btn" data-go="career">CAREER</button>
+    <button class="btn" id="roambtn">FREE ROAM</button>
+    <button class="btn" data-go="garage">GARAGE</button>
+    <button class="btn" data-go="chars">CHARACTERS</button>
+    <button class="btn" data-go="maps">MAPS</button>
+    <button class="btn" data-go="boards">LEADERBOARDS</button>
+    <button class="btn" data-go="chal">CHALLENGES</button>
+    <button class="btn" data-go="profile">PROFILE</button>
+    <button class="btn" data-go="settings">SETTINGS</button>
+  </nav>
+  <p id="pad" class="tag small"></p>
+</section>
+
+<section id="play" class="screen"><h2>PLAY</h2>
+  <div id="modes" class="grid three"></div>
+  <div class="row">
+    <label class="tag">Opponents (AI) <select id="bots"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+    <label class="tag">AI skill <select id="diff"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+  </div>
+  <div class="row">
+    <label class="tag">Weather <select id="wx" class="wxsel"></select></label>
+    <label class="tag">Time <select id="tod" class="todsel"></select></label>
+  </div>
+  <p id="playsel" class="tag"></p>
+  <div class="row"><button class="btn" data-go="maps">CHANGE MAP</button><button class="btn" data-go="garage">CHANGE CAR</button><button class="btn" data-go="chars">CHANGE DRIVER</button></div>
+  <div class="row"><button id="startsolo" class="btn big">START RACE</button><button class="btn back" data-go="menu">BACK</button></div>
+</section>
+
+<section id="qm" class="screen"><h2 id="qmhead">QUICK MATCH</h2>
+  <p class="tag" id="qmtxt">Finds other online players. Up to 5 per race. The race starts when 5 join or the timer ends.</p>
+  <div class="row" id="qmoderow"><label class="tag">Mode <select id="qmode"><option value="classic">Classic Racing</option><option value="combat">Combat Racing</option><option value="team">Team Battle</option><option value="survival">Survival Race</option><option value="arena">Battle Arena</option></select></label></div>
+  <div id="qstat" class="panel tag"></div>
+  <div class="row"><button id="qgo" class="btn big">FIND MATCH</button><button id="qcancel" class="btn back">CANCEL</button></div>
+</section>
+
+<section id="private" class="screen"><h2>PRIVATE ROOM</h2>
+  <button id="create" class="btn big">CREATE ROOM</button>
+  <p class="tag">or join a friend's room</p>
+  <div class="row"><input id="code" maxlength="4" placeholder="CODE" autocomplete="off"><button id="joinbtn" class="btn">JOIN</button></div>
+  <p id="jerr" class="tag err"></p>
+  <button class="btn back" data-go="menu">BACK</button>
+</section>
+
+<section id="lobby" class="screen"><h2>ROOM <b id="rcode"></b></h2><p class="tag">Share this code with friends (up to 5 players)</p>
+  <div id="plist" class="panel slots"></div>
+  <div class="row">
+    <label class="tag">Map <select id="lmap"></select></label>
+    <label class="tag">Mode <select id="lmode"><option value="classic">Classic Racing</option><option value="combat">Combat Racing</option><option value="team">Team Battle</option><option value="survival">Survival Race</option><option value="arena">Battle Arena</option></select></label>
+  </div>
+  <div class="row">
+    <label class="tag">Weather <select id="lwx" class="wxsel"></select></label>
+    <label class="tag">Time <select id="ltod" class="todsel"></select></label>
+  </div>
+  <p id="lhint" class="tag small"></p>
+  <div class="row"><button id="rdy" class="btn big">READY</button><button id="go" class="btn big">START RACE</button><button id="leave" class="btn back">LEAVE</button></div>
+</section>
+
+<section id="garage" class="screen"><h2>GARAGE</h2><div id="cars" class="grid three"></div>
+  <div class="row panel">
+    <label class="tag">Paint <input type="color" id="paint"></label>
+    <button id="paintreset" class="btn mini">FACTORY</button>
+    <label class="tag">Rims <input type="color" id="rim"></label>
+    <label class="tag">Spoiler <input type="checkbox" id="wing"></label>
+  </div>
+  <button class="btn back" data-go="menu">DONE</button></section>
+<section id="chars" class="screen"><h2>CHARACTERS</h2><p class="tag small">Abilities work in Combat Racing, Team Battle and Battle Arena (key E). Classic, Survival and Time Trial are pure driving.</p><div id="charlist" class="grid three"></div>
+  <h3 class="sub">HELMET</h3><div id="helmets" class="grid five"></div><button class="btn back" data-go="menu">DONE</button></section>
+<section id="career" class="screen wide"><h2>CAREER</h2><p class="tag small">Beat the target time to complete an event and unlock the next. Some events lend you a car you have not unlocked yet.</p>
+  <div id="clist" class="grid three"></div><button class="btn back" data-go="menu">BACK</button></section>
+<section id="chal" class="screen wide"><h2>CHALLENGES</h2><p class="tag small">Progress is counted by the server from your races. Daily challenges reset at 00:00 UTC, weekly on Monday.</p>
+  <div id="chview" class="panel"></div><button class="btn back" data-go="menu">BACK</button></section>
+<section id="keys" class="screen"><h2>KEY BINDINGS</h2><p class="tag small">Click an action, then press the new key. Esc cancels.</p>
+  <div id="keylist" class="panel keylist"></div><div class="row"><button id="keyreset" class="btn mini">RESET TO DEFAULT</button><button class="btn back" data-go="settings">BACK</button></div></section>
+<section id="maps" class="screen"><h2>MAPS</h2><div id="maplist" class="grid four"></div><button class="btn back" data-go="menu">DONE</button></section>
+
+<section id="boards" class="screen wide"><h2>LEADERBOARDS</h2>
+  <div class="row">
+    <select id="btype">
+      <option value="global">Global Rankings (XP)</option><option value="map">Map Records (fastest race)</option><option value="car">Car-Specific Records</option>
+      <option value="combat">Combat Rankings</option><option value="week">Weekly Champions</option><option value="month">Monthly Champions</option>
+      <option value="champions">All-Time Champions</option><option value="recent">Recent Records</option><option value="ranked">Ranked Ratings</option><option value="drift">Drift Scores</option><option value="friends">Friends</option></select>
+    <select id="bmap"></select><select id="bcar"></select>
+  </div>
+  <div class="panel tablewrap"><table id="btable"></table></div>
+  <div class="row"><button id="bprev" class="btn mini">&lt; PREV</button><span id="bpage" class="tag"></span><button id="bnext" class="btn mini">NEXT &gt;</button></div>
+  <button class="btn back" data-go="menu">BACK</button>
+</section>
+
+<section id="profile" class="screen wide"><h2>PROFILE</h2>
+  <div id="auth" class="panel">
+    <p class="tag">Log in to save XP, records and unlocks. Guests can play but are not on leaderboards.</p>
+    <div class="row"><input id="uname" type="text" maxlength="16" placeholder="USERNAME" autocomplete="username"><input id="upass" type="password" maxlength="64" placeholder="PASSWORD" autocomplete="current-password"></div>
+    <div class="row"><button id="login" class="btn">LOG IN</button><button id="register" class="btn">CREATE ACCOUNT</button></div>
+    <p id="aerr" class="tag err"></p>
+    <label class="tag">Guest name <input id="gname" type="text" maxlength="14" placeholder="Guest"></label>
+  </div>
+  <div id="pview" class="panel"></div>
+  <div id="fview" class="panel"><h3>FRIENDS</h3><div class="row"><input id="fname" type="text" maxlength="16" placeholder="USERNAME"><button id="fadd" class="btn mini">ADD FRIEND</button></div><p id="ferr" class="tag err"></p><div id="flist" class="tags"></div></div>
+  <div class="row"><button id="logout" class="btn mini">LOG OUT</button><button class="btn back" data-go="menu">BACK</button></div>
+</section>
+
+<section id="settings" class="screen"><h2>SETTINGS</h2>
+  <label class="tag">Graphics <select id="gfx"><option value="high">High</option><option value="low">Low (faster)</option></select></label>
+  <label class="tag">Camera <select id="camsel"><option value="chase">Chase</option><option value="hood">Hood / cockpit</option></select></label>
+  <label class="tag">Music <input id="mus" type="range" min="0" max="1" step=".05"></label>
+  <label class="tag">Volume <input id="vol" type="range" min="0" max="1" step=".05"></label>
+  <button id="fs" class="btn">FULLSCREEN</button>
+  <label class="tag">Traffic <select id="trafsel"><option value="on">On</option><option value="off">Off</option></select></label>
+  <button class="btn" data-go="controls">CONTROLS</button>
+  <button class="btn" data-go="keys">KEY BINDINGS</button>
+  <button class="btn back" data-go="menu">BACK</button>
+</section>
+
+<section id="controls" class="screen"><h2>CONTROLS</h2>
+  <table>
+    <tr><th></th><th>Keyboard</th><th>Gamepad</th></tr>
+    <tr><td>Accelerate / Brake</td><td>W S / &uarr; &darr;</td><td>RT / LT</td></tr>
+    <tr><td>Steer</td><td>A D / &larr; &rarr;</td><td>Left stick</td></tr>
+    <tr><td>Nitro</td><td>Space</td><td>A / Cross</td></tr>
+    <tr><td>Drift</td><td>Shift</td><td>B / Circle</td></tr>
+    <tr><td>Character ability</td><td>E</td><td>X / Square</td></tr>
+    <tr><td>EMP Pulse</td><td>Q or 1</td><td>Y / Triangle</td></tr>
+    <tr><td>Shockwave</td><td>F or 2</td><td>RB</td></tr>
+    <tr><td>Energy Shield</td><td>R or 3</td><td>LB</td></tr>
+    <tr><td>Repair</td><td>C or 4</td><td>D-pad up</td></tr>
+    <tr><td>Camera</td><td>V</td><td>Back / Select</td></tr>
+    <tr><td>Pause</td><td>Esc</td><td>Start</td></tr>
+  </table>
+  <p class="tag small">Menus: mouse, touch, or gamepad (D-pad + A, B = back). Phones get on-screen buttons while racing.</p>
+  <button class="btn back" data-go="settings">BACK</button>
+</section>
+
+<section id="hud" class="screen">
+  <div class="top"><div id="time">0:00.00</div><div id="cp">CP 0/3</div></div>
+  <div id="pos"><b id="rank"></b><div id="plist2"></div></div>
+  <div id="count"></div><div id="toast"></div>
+  <canvas id="mini" width="200" height="200"></canvas>
+  <div id="abil"></div>
+  <div class="dist"><b id="dist">1000</b> m to go</div>
+  <div class="speedo"><span id="gear">1</span><b id="spd">0</b> km/h
+    <div class="bar rpm"><i id="rpm"></i></div><div class="bar"><i id="nit"></i></div>
+    <div class="bar hp"><i id="hp"></i></div><em id="drift">DRIFT <b id="dpts">0</b></em></div>
+  <div id="banner"></div>
+</section>
+
+<section id="pause" class="screen"><h2>PAUSED</h2>
+  <p id="pnote" class="tag small"></p>
+  <button id="resume" class="btn big">RESUME</button>
+  <button id="restart" class="btn">RESTART</button>
+  <button class="btn quit">QUIT TO MENU</button>
+</section>
+
+<section id="result" class="screen"><h2 id="rhead">FINISH!</h2>
+  <p id="rtime" class="big-t"></p><div id="rrec"></div>
+  <div class="panel tablewrap"><table id="rtable"></table></div>
+  <p id="rxp" class="tag"></p>
+  <div class="row"><button id="again" class="btn big">RACE AGAIN</button><button class="btn quit">MENU</button></div>
+</section>
+<div id="touch"><div><button data-k="l">&#9664;</button><button data-k="r">&#9654;</button><button data-k="d">DRF</button></div>
+  <div class="cmb"><button data-k="q">EMP</button><button data-k="f">SHK</button><button data-k="s">SHD</button><button data-k="c">REP</button><button data-k="a">ABL</button></div>
+  <div><button data-k="b">BRK</button><button data-k="n">NOS</button><button data-k="g">GAS</button></div></div>
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="main.js"></script>
+</body></html>
