@@ -13,7 +13,9 @@ const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const IDLE={thr:0,brake:.5,steer:0,nitro:false,drift:false,hold:true};   // hold = brake only, never reverse
 
 // ================= Saved preferences + account =================
-const LS={get(k,d){try{const v=localStorage.getItem('ad_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('ad_'+k,JSON.stringify(v))}catch{}}};
+// Saves go to the CrazyGames Data module when the game runs on CrazyGames (synced with the player's account), else localStorage.
+const store=(()=>{try{const s=window.CrazyGames?.SDK;if(s?.environment==='crazygames'&&s.data){s.data.getItem('ad_probe');return s.data}}catch{}return localStorage})();
+const LS={get(k,d){try{const v=store.getItem('ad_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{store.setItem('ad_'+k,JSON.stringify(v))}catch{}}};
 const prefs=Object.assign({car:'comet',char:'blaze',paint:null,rim:0xdddddd,wing:false,map:'sunset',wx:'map',tod:'map',mode:'classic',bots:3,diff:'normal',gfx:'high',vol:.6,mus:.35,cam:'chase',name:'',helmet:'std',keys:{},traffic:'on'},LS.get('prefs',{}));
 const save=()=>LS.set('prefs',prefs);
 let token=LS.get('token',null),profile=null,netName=null;
@@ -462,8 +464,8 @@ function myFinish(){state='finished';audio.sfx('record');toast('FINISH!  '+fmt(S
   if(sess.online)resTimer=setTimeout(()=>localResults('Server did not answer — result not saved.'),sess.kind==='solo'?6000:45000);
   else setTimeout(()=>localResults('Offline — results are not saved online.'),1500)}
 function localResults(note){
-  let best=null;try{best=+localStorage.getItem('fr_best_'+curMap)||null}catch{}
-  const pb=['classic','trial'].includes(sess.mode)&&S.time>0&&meR.fin!=null&&(!best||S.time<best);if(pb)try{localStorage.setItem('fr_best_'+curMap,S.time)}catch{}
+  let best=null;try{best=+store.getItem('fr_best_'+curMap)||null}catch{}
+  const pb=['classic','trial'].includes(sess.mode)&&S.time>0&&meR.fin!=null&&(!best||S.time<best);if(pb)try{store.setItem('fr_best_'+curMap,S.time)}catch{}
   if(PORTAL&&!profile){   // no server on web portals: award XP locally (same idea as the server, smaller numbers)
     const fin=meR.fin!=null,won=fin&&sess.bots>0&&!racers.some(r=>r!==meR&&r.fin!=null&&r.fin<meR.fin);
     const xp=(fin?40:10)+(won?30:0)+(pb?20:0)+(sess.mode==='arena'?30:0),l0=level();LS.set('oxp',LS.get('oxp',0)+xp);

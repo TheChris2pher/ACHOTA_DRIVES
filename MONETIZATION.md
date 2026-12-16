@@ -5,7 +5,7 @@ The game earns from ads through one wrapper, `ads.js`. With no ad provider set, 
 ## 1. Web portals (main plan)
 | Portal | How | Build |
 |---|---|---|
-| CrazyGames | Upload at developer.crazygames.com. Starts in Basic Launch (no ads); if players like it, Full Launch turns on the revenue share. | `node tools/build-portal.mjs crazygames` → `dist/achota-drives-crazygames.zip` |
+| CrazyGames | Upload the loose files of `dist/crazygames/` (CrazyGames does not take zips). Starts in Basic Launch: SDK events and Data-module saves, no ads (CrazyGames forbids ads there). When invited to Full Launch, upload `dist/crazygames-full/` instead, which turns on midgame + rewarded ads. | `node tools/build-portal.mjs crazygames` / `crazygames-full` |
 | Poki | Curated; apply at developers.poki.com. Usually web-exclusive, so decide before uploading elsewhere. | `node tools/build-portal.mjs poki` |
 | Playgama | Upload at developer.playgama.com. Non-exclusive; Bridge SDK also distributes to partner sites. | `node tools/build-portal.mjs playgama` |
 | GameDistribution | Create the game in the GD control panel, copy its game id, then build. Non-exclusive syndication network. | `node tools/build-portal.mjs gamedistribution GAME_ID` |

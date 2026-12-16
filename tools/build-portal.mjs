@@ -6,13 +6,14 @@
 // so the online server features (accounts, quick match, leaderboards) are hidden there. Progress and XP are saved in the browser.
 import fs from 'fs';import path from 'path';import {execSync} from 'child_process';import {fileURLToPath} from 'url';
 
-const PORTALS=['crazygames','poki','playgama','gamedistribution','itch'];
+const PORTALS=['crazygames','crazygames-full','poki','playgama','gamedistribution','itch'];
+// 'crazygames' = Basic Launch build (SDK events, no ads, as CrazyGames requires); 'crazygames-full' = with ads, for Full Launch
 const arg=(process.argv[2]||'crazygames').toLowerCase(),gdId=process.argv[3]||process.env.GD_GAME_ID||'';
 if(arg==='all'){for(const p of PORTALS)if(p!=='gamedistribution'||gdId)execSync(`node "${fileURLToPath(import.meta.url)}" ${p} ${gdId}`,{stdio:'inherit'});process.exit(0)}
-const portal=arg;
-if(!PORTALS.includes(portal)){console.error('Portal must be one of: '+PORTALS.join(', '));process.exit(1)}
+const target=arg,portal=arg.replace('-full','');
+if(!PORTALS.includes(target)){console.error('Portal must be one of: '+PORTALS.join(', '));process.exit(1)}
 if(portal==='gamedistribution'&&!gdId){console.error('GameDistribution needs the game id: node tools/build-portal.mjs gamedistribution YOUR_GD_GAME_ID');process.exit(1)}
-const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),out=path.join(root,'dist',portal);
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),out=path.join(root,'dist',target);
 const CLIENT=fs.readdirSync(root).filter(f=>/\.(js|css)$/.test(f)&&!['server.js','db.js'].includes(f));
 
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(path.join(out,'lib'),{recursive:true});
@@ -22,13 +23,18 @@ fs.copyFileSync(path.join(root,'lib/three.module.js'),path.join(out,'lib/three.m
 let html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 // no game server on a portal: drop the socket.io script (it would 404) and tell the game which portal it is on
 html=html.replace(/<script src="\/socket\.io\/socket\.io\.js"><\/script>\n?/,'');
-const cfg=`window.ACHOTA_PORTAL=${JSON.stringify(portal)}`+(portal==='gamedistribution'?`;window.ACHOTA_GD_ID=${JSON.stringify(gdId)}`:'');
-html=html.replace('<script type="module" src="main.js"></script>',`<script>${cfg}</script>\n<script type="module" src="main.js"></script>`);
+const cfg=`window.ACHOTA_PORTAL=${JSON.stringify(portal)}`+(target==='crazygames'?';window.ACHOTA_NOADS=true':'')+(portal==='gamedistribution'?`;window.ACHOTA_GD_ID=${JSON.stringify(gdId)}`:'');
+if(portal==='crazygames')   // start the SDK first: its Data module (saved progress) must be ready before the game reads its saves
+  html=html.replace('<script type="module" src="main.js"></script>',`<script>${cfg}</script>\n<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>\n<script type="module">window.ACHOTA_SDK_READY=(async()=>{try{await window.CrazyGames.SDK.init()}catch(e){console.warn('[ads] SDK init failed',e)}})();await window.ACHOTA_SDK_READY;import('./main.js')</script>`);
+else html=html.replace('<script type="module" src="main.js"></script>',`<script>${cfg}</script>\n<script type="module" src="main.js"></script>`);
 if(/src="\//.test(html)||/href="\//.test(html))throw new Error('Absolute path left in index.html — portals need relative paths');
+if(portal==='crazygames'){   // CrazyGames takes loose files (no zip), so keep every file at the top level
+  fs.renameSync(path.join(out,'lib/three.module.js'),path.join(out,'three.module.js'));fs.rmdirSync(path.join(out,'lib'));
+  html=html.replace('"./lib/three.module.js"','"./three.module.js"')}
 fs.writeFileSync(path.join(out,'index.html'),html);
 if(portal==='playgama')fs.writeFileSync(path.join(out,'playgama-bridge-config.json'),JSON.stringify({},null,2));   // Bridge reads this file next to index.html
 
-const zip=path.join(root,'dist',`achota-drives-${portal}.zip`);fs.rmSync(zip,{force:true});
+const zip=path.join(root,'dist',`achota-drives-${target}.zip`);fs.rmSync(zip,{force:true});
 execSync(`cd "${out}" && zip -qr "${zip}" .`);
 const size=f=>fs.statSync(f).size,total=fs.readdirSync(out,{recursive:true}).map(f=>path.join(out,f)).filter(f=>fs.statSync(f).isFile()).reduce((a,f)=>a+size(f),0);
 console.log(`Built ${path.relative(root,out)}  (${(total/1e6).toFixed(2)} MB, ${fs.readdirSync(out,{recursive:true}).length} entries)\nZip: ${path.relative(root,zip)} (${(size(zip)/1e6).toFixed(2)} MB)`);

@@ -25,12 +25,13 @@ const pick=()=>{const p=(qs.get('portal')||window.ACHOTA_PORTAL||'').toLowerCase
 const loadScript=(src,attrs={})=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.async=true;
   Object.entries(attrs).forEach(([k,v])=>s.setAttribute(k,v));s.onload=ok;s.onerror=()=>no(new Error('blocked: '+src));document.head.append(s)});
 
-let playing=false,lastAd=Date.now(),busy=false,sdk=null,rewardsOff=false;   // rewardsOff: ads disabled/blocked -> never show a rewarded button that does nothing
+let playing=false,lastAd=Date.now(),busy=false,sdk=null,rewardsOff=false,noAds=false;   // rewardsOff: ads disabled/blocked -> never show a rewarded button that does nothing
 const P={};   // provider implementations
 
 // ---- CrazyGames (SDK v3) ----
 P.crazygames={
-  async init(){await loadScript('https://sdk.crazygames.com/crazygames-sdk-v3.js');sdk=window.CrazyGames.SDK;await sdk.init();
+  async init(){if(!window.CrazyGames?.SDK)await loadScript('https://sdk.crazygames.com/crazygames-sdk-v3.js');sdk=window.CrazyGames.SDK;
+    if(sdk.environment==='uninitialized')await(window.ACHOTA_SDK_READY||sdk.init());   // the CrazyGames build starts the SDK before the game so saved data is ready
     if(sdk.environment==='disabled')throw new Error('CrazyGames SDK disabled on this domain');
     try{ads.device=sdk.user.systemInfo?.device?.type||null}catch{}           // 'desktop' | 'tablet' | 'mobile' (CrazyGames wants this, not touch detection)
     try{if(await sdk.ad.hasAdblock())rewardsOff=true}catch{}},
@@ -104,6 +105,7 @@ export const ads={
   provider:'none',ready:null,device:null,
   hooks:{mute(){}},
   init(){this.provider=pick();const p=P[this.provider];
+    if(window.ACHOTA_NOADS)rewardsOff=noAds=true;   // e.g. CrazyGames Basic Launch: SDK events only, no ads allowed
     this.ready=!p?Promise.resolve():p.init().then(()=>{try{p.loadingStart()}catch{}}).catch(e=>{console.warn('[ads]',e.message);this.provider='none'});
     return this.ready},
   get on(){return this.provider!=='none'},
@@ -115,7 +117,7 @@ export const ads={
   // true when a rewarded ad can be offered on this platform
   get canReward(){return this.on&&!rewardsOff},
   async interstitial(name='break'){
-    if(!this.on||busy||Date.now()-lastAd<MIN_GAP)return false;
+    if(!this.on||noAds||busy||Date.now()-lastAd<MIN_GAP)return false;
     busy=true;this.gameplayStop();
     try{const r=await P[this.provider].show('next',name);lastAd=Date.now();return r}catch{return false}finally{busy=false}},
   async rewarded(name='reward'){
