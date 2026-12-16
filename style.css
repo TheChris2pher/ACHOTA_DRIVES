@@ -124,3 +124,14 @@ select:focus,input:focus{outline:3px solid #ff6a00}
   .speedo b{font-size:30px!important}.speedo{font-size:14px}.bar{width:150px}}
 @media(max-height:560px){.logo{text-shadow:0 2px 0 #c8260f,0 4px 0 #2a0b06}}
 #touch .cmb button{white-space:pre}
+
+/* Rewarded test-drive popup */
+#trialbox{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#000a}
+#trialbox .panel{max-width:440px;text-align:center;padding:22px}
+#trialbox h3{margin:0 0 8px}
+/* Web-portal build: no game server, so hide online-only features */
+.portal #rankedbtn,.portal [data-go=qm],.portal [data-go=private],.portal [data-go=boards],.portal [data-go=chal],.portal [data-go=profile],.portal #chip{display:none!important}
+body.sdkdev.racing #touch{display:none}body.sdkdev.touchui.racing #touch{display:flex}   /* on CrazyGames the SDK decides if touch controls show */
+.portal #fs{display:none!important}   /* portals provide their own fullscreen button */
+html,body{touch-action:manipulation}
+#trialbox .row .btn{flex:1}

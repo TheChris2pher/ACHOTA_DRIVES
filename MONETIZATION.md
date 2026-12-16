@@ -1,0 +1,26 @@
+# Making money with ACHOTA DRIVES
+
+The game earns from ads through one wrapper, `ads.js`. With no ad provider set, nothing changes: no ads, no extra buttons.
+
+## 1. Web portals (main plan)
+| Portal | How | Build |
+|---|---|---|
+| CrazyGames | Upload at developer.crazygames.com. Starts in Basic Launch (no ads); if players like it, Full Launch turns on the revenue share. | `node tools/build-portal.mjs crazygames` → `dist/achota-drives-crazygames.zip` |
+| Poki | Curated; apply at developers.poki.com. Usually web-exclusive, so decide before uploading elsewhere. | `node tools/build-portal.mjs poki` |
+
+Portal builds are single-player (AI races, career, time trial, free roam). Accounts, quick match and leaderboards need the Node server, so they are hidden there; XP and unlocks are saved in the browser instead.
+Submission text and covers: `marketing/crazygames/`.
+
+## 2. Your own website (Google AdSense H5 Games Ads)
+1. Get an AdSense account approved for your own domain, then apply for H5 Games Ads.
+2. In `index.html`, before `main.js`, add:
+   `<script>window.ACHOTA_ADSENSE='ca-pub-XXXXXXXXXXXXXXXX'</script>`
+3. Test with `?adtest` in the URL (test ads only).
+On your own site a race-end ad plays; the rewarded "test drive" is offered only when there is no game server (logged-in players unlock things with XP instead).
+
+## Testing
+Open the game with `?portal=mock` to see fake 3-second ads in the same places real ads appear.
+
+## Where ads appear
+- Midgame (interstitial): when a race ends, before the results. At most one every 2 minutes, never in the first 2 minutes.
+- Rewarded: "📺 Watch ad & try it" on a locked car / driver / helmet, and "Try the … next race" on the results screen. Lasts one race.

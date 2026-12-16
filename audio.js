@@ -1,7 +1,7 @@
 // All sound is synthesised with the Web Audio API (no audio files to download).
 let ac,eo,eo2,eg,sg,wg,wf,noise,vol=.6,mv=.35,musicI=null;
 export const audio={pitch:1,
- init(){if(ac){ac.resume?.();return}ac=new(window.AudioContext||window.webkitAudioContext)();
+ init(){if(ac){if(!this.muted)ac.resume?.();return}ac=new(window.AudioContext||window.webkitAudioContext)();
   eo=ac.createOscillator();eo.type=this.w||'sawtooth';eo2=ac.createOscillator();eo2.type='square';
   const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1400;eg=ac.createGain();eg.gain.value=0;
   const g2=ac.createGain();g2.gain.value=.5;eo.connect(lp);eo2.connect(g2).connect(lp);lp.connect(eg).connect(ac.destination);eo.start();eo2.start();
@@ -11,6 +11,7 @@ export const audio={pitch:1,
   wf=ac.createBiquadFilter();wf.type='lowpass';wf.frequency.value=900;wg=ac.createGain();wg.gain.value=0;n.connect(wf).connect(wg).connect(ac.destination);   // rain / wind bed
   n.start();this.startMusic()},
  setVol(v){vol=v},setMusic(v){mv=v},
+ mute(on){this.muted=on;if(!ac)return;on?ac.suspend?.():ac.resume?.()},   // used while an ad is playing
  engine(k,on,skid){if(!ac)return;const f=(50+k*160)*this.pitch;eo.frequency.value=f;eo2.frequency.value=f/2;eg.gain.value=on?.06*vol:0;sg.gain.value=on&&skid?.08*vol:0},
  weather(level,type){if(!ac)return;wg.gain.value=level*.07*vol;wf.frequency.value=type==='rain'?2400:type==='sand'?700:500},
  wave(t){this.w=t;if(eo)eo.type=t},

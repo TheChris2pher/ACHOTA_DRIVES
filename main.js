@@ -3,10 +3,11 @@ import {MAPS,buildTrack} from './maps.js';
 import {gridPos,trafficAt,scProject,nearestIdx} from './trackdata.js';
 import {Controls,DEFAULT_KEYS,KEY_NAMES} from './controls.js';
 import {CARS,carCfg} from './cars.js';
-import {CHARS,COMBAT,MODES,COMBAT_MODES,ARENA,SURVIVAL,TEAM_PTS,HELMETS,CAREER,tierOf} from './characters.js';
+import {CHARS,COMBAT,MODES,COMBAT_MODES,ARENA,SURVIVAL,TEAM_PTS,HELMETS,CAREER,tierOf,levelOf} from './characters.js';
 import {makeCar,drawPortrait} from './carmodel.js';
 import {audio} from './audio.js';
 import {net,online,connect,api} from './multiplayer.js';
+import {ads} from './ads.js';
 
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ANG=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const IDLE={thr:0,brake:.5,steer:0,nitro:false,drift:false,hold:true};   // hold = brake only, never reverse
@@ -16,11 +17,16 @@ const LS={get(k,d){try{const v=localStorage.getItem('ad_'+k);return v==null?d:JS
 const prefs=Object.assign({car:'comet',char:'blaze',paint:null,rim:0xdddddd,wing:false,map:'sunset',wx:'map',tod:'map',mode:'classic',bots:3,diff:'normal',gfx:'high',vol:.6,mus:.35,cam:'chase',name:'',helmet:'std',keys:{},traffic:'on'},LS.get('prefs',{}));
 const save=()=>LS.set('prefs',prefs);
 let token=LS.get('token',null),profile=null,netName=null;
-const level=()=>profile?profile.level:1;
+// On web portals (CrazyGames, Poki…) there is no game server, so guests earn XP locally instead.
+const PORTAL=!!window.ACHOTA_PORTAL;if(PORTAL)document.body.classList.add('portal');
+const level=()=>profile?profile.level:PORTAL?levelOf(LS.get('oxp',0)):1;
+const earnTip=()=>profile?'':PORTAL?' Finish races to earn XP.':' Log in to earn XP.';
+let trial=null;   // {kind:'car'|'char'|'helmet',id} unlocked for ONE race by watching a rewarded ad
 const myName=()=>profile?.name||netName||prefs.name||'YOU';
 const carOk=id=>CARS[id]&&CARS[id].lvl<=level(),charOk=id=>CHARS[id]&&CHARS[id].lvl<=level();
 const helmOk=id=>HELMETS[id]&&HELMETS[id].lvl<=level();
-const myLoadout=()=>({car:carOk(prefs.car)?prefs.car:'comet',char:charOk(prefs.char)?prefs.char:'blaze',helmet:helmOk(prefs.helmet)?prefs.helmet:'std',paint:prefs.paint,rim:prefs.rim,wing:prefs.wing});
+const myLoadout=()=>({car:trial?.kind==='car'?trial.id:carOk(prefs.car)?prefs.car:'comet',char:trial?.kind==='char'?trial.id:charOk(prefs.char)?prefs.char:'blaze',
+  helmet:trial?.kind==='helmet'?trial.id:helmOk(prefs.helmet)?prefs.helmet:'std',paint:prefs.paint,rim:prefs.rim,wing:prefs.wing});
 const combatOn=()=>COMBAT_MODES.includes(sess?.mode),TEAMC=['#ff4a3a','#3a9bff'];
 
 // ================= Renderer =================
@@ -295,18 +301,34 @@ $('tod').onchange=e=>{prefs.tod=e.target.value;save();if(state==='menu'){setEnv(
 $('startsolo').onclick=()=>startSolo();
 
 function card(box,html,fn,selected,locked){const b=document.createElement('button');b.className='card'+(selected?' sel':'')+(locked?' locked':'');b.innerHTML=html;
-  b.onclick=()=>{audio.init();if(b.classList.contains('locked'))return toastMenu(b.dataset.lock);box.querySelectorAll('.card').forEach(x=>x.classList.toggle('sel',x===b));audio.sfx('ui');fn()};box.append(b);return b}
+  b.onclick=()=>{audio.init();if(b.classList.contains('locked'))return lockedClick(b);box.querySelectorAll('.card').forEach(x=>x.classList.toggle('sel',x===b));audio.sfx('ui');fn()};box.append(b);return b}
 function toastMenu(s){news(`<b>LOCKED</b> ${s}`)}
+// ---- Rewarded "test drive": watch an ad to use one locked car / driver / helmet for the next race ----
+const TRIAL_SET={car:CARS,char:CHARS,helmet:HELMETS},trialName=t=>TRIAL_SET[t.kind]?.[t.id]?.name||t.id;
+const trialOk=()=>ads.canReward&&!online();   // online races are checked by the server, which only allows unlocked items
+function lockedClick(b){const [kind,id]=(b.dataset.trial||'').split(':');if(!kind||!trialOk())return toastMenu(b.dataset.lock);offerTrial({kind,id},b.dataset.lock)}
+function offerTrial(t,why=''){document.getElementById('trialbox')?.remove();
+  const d=document.createElement('div');d.id='trialbox';
+  d.innerHTML=`<div class="panel"><h3>🔒 ${esc(trialName(t))}</h3><p class="tag">${esc(why)}</p>
+    <p class="tag">Watch a short ad to use it for your <b>next race</b>.</p>
+    <div class="row"><button class="btn big" id="trialyes">📺 WATCH AD &amp; TRY IT</button><button class="btn big" id="trialno">NO THANKS</button></div></div>`;
+  document.body.append(d);d.querySelector('#trialno').onclick=()=>d.remove();
+  d.querySelector('#trialyes').onclick=async e=>{e.target.disabled=true;e.target.textContent='LOADING AD…';
+    const ok=await ads.rewarded('test_drive_'+t.kind);d.remove();
+    if(ok){trial=t;refreshMe();news(`<b>UNLOCKED FOR 1 RACE</b> ${esc(trialName(t))} — start a race to try it!`);audio.sfx('record')}
+    else news('<b>NO AD AVAILABLE</b> Try again in a minute.')}}
+// The best locked car for the "try it next race" button on the results screen
+const nextLockedCar=()=>Object.entries(CARS).filter(([,c])=>c.lvl>level()).sort((a,b)=>a[1].lvl-b[1].lvl)[0]?.[0];
 const bar=(l,v)=>`<div class="stat"><span>${l}</span><i style="width:${v*20}%"></i></div>`;
 function buildGarage(){$('cars').innerHTML='';
   Object.entries(CARS).forEach(([id,c])=>{const lk=c.lvl>level(),b=card($('cars'),`<b>${c.name}</b><small>${c.cls}${lk?' · 🔒 LV '+c.lvl:''}</small>${bar('Top speed',c.s)}${bar('Acceleration',c.a)}${bar('Handling',c.h)}${bar('Braking',c.b)}${bar('Drifting',c.d)}${bar('Durability',c.u)}`,
-    ()=>{prefs.car=id;prefs.paint=null;save();refreshMe();$('paint').value=hex(CARS[id].color)},prefs.car===id,lk);b.dataset.lock=`Reach level ${c.lvl} to drive the ${c.name}.${profile?'':' Log in to earn XP.'}`})}
+    ()=>{prefs.car=id;prefs.paint=null;save();refreshMe();$('paint').value=hex(CARS[id].color)},prefs.car===id,lk);b.dataset.lock=`Reach level ${c.lvl} to drive the ${c.name}.${earnTip()}`;b.dataset.trial='car:'+id})}
 function buildHelmets(){$('helmets').innerHTML='';
   Object.entries(HELMETS).forEach(([id,h])=>{const lk=h.lvl>level(),b=card($('helmets'),`<canvas width="120" height="90"></canvas><b>${h.name}${lk?' 🔒':''}</b><small>${lk?'Level '+h.lvl:'Unlocked'}</small>`,()=>{prefs.helmet=id;save();refreshMe();buildChars()},prefs.helmet===id,lk);
-    b.dataset.lock=`Reach level ${h.lvl} to unlock the ${h.name} helmet.${profile?'':' Log in to earn XP.'}`;drawPortrait(b.querySelector('canvas'),CHARS[prefs.char]||CHARS.blaze,h.col)})}
+    b.dataset.lock=`Reach level ${h.lvl} to unlock the ${h.name} helmet.${earnTip()}`;b.dataset.trial='helmet:'+id;drawPortrait(b.querySelector('canvas'),CHARS[prefs.char]||CHARS.blaze,h.col)})}
 function buildChars(){$('charlist').innerHTML='';buildHelmets();
   Object.entries(CHARS).forEach(([id,c])=>{const lk=c.lvl>level(),b=card($('charlist'),`<canvas width="200" height="150"></canvas><b style="color:${c.col}">${c.name}${lk?' 🔒':''}</b><small>${c.bio}</small><p><em>${c.ab}</em> · ${c.cd}s cooldown<br>${c.desc}</p>`,
-    ()=>{prefs.char=id;save();refreshMe()},prefs.char===id,lk);b.dataset.lock=`Reach level ${c.lvl} to unlock ${c.name}.${profile?'':' Log in to earn XP.'}`;drawPortrait(b.querySelector('canvas'),c,HELMETS[prefs.helmet]?.col)})}
+    ()=>{prefs.char=id;save();refreshMe()},prefs.char===id,lk);b.dataset.lock=`Reach level ${c.lvl} to unlock ${c.name}.${earnTip()}`;b.dataset.trial='char:'+id;drawPortrait(b.querySelector('canvas'),c,HELMETS[prefs.helmet]?.col)})}
 Object.entries(MAPS).filter(([,m])=>!m.arena).forEach(([id,m])=>{
   card($('maplist'),`<b>${m.name}</b>${m.km} km · ${m.diff}<br><small>Default weather: ${WX[m.th.wx||'clear'].name}${m.tn?.length?' · tunnels':''}${m.br?.length?' · bridges':''}</small>`,()=>{prefs.map=id;save();menuScene();sel()},prefs.map===id);
   $('lmap').add(new Option(`${m.name} (${m.km} km)`,id));$('bmap').add(new Option(m.name,id))});
@@ -442,8 +464,17 @@ function myFinish(){state='finished';audio.sfx('record');toast('FINISH!  '+fmt(S
 function localResults(note){
   let best=null;try{best=+localStorage.getItem('fr_best_'+curMap)||null}catch{}
   const pb=['classic','trial'].includes(sess.mode)&&S.time>0&&meR.fin!=null&&(!best||S.time<best);if(pb)try{localStorage.setItem('fr_best_'+curMap,S.time)}catch{}
+  if(PORTAL&&!profile){   // no server on web portals: award XP locally (same idea as the server, smaller numbers)
+    const fin=meR.fin!=null,won=fin&&sess.bots>0&&!racers.some(r=>r!==meR&&r.fin!=null&&r.fin<meR.fin);
+    const xp=(fin?40:10)+(won?30:0)+(pb?20:0)+(sess.mode==='arena'?30:0),l0=level();LS.set('oxp',LS.get('oxp',0)+xp);
+    note=`+${xp} XP · Level ${level()}${level()>l0?' — <b>LEVEL UP!</b> New cars, drivers or helmets may be unlocked.':''}`;if(level()>l0){buildGarage();buildChars()}}
   showResults({res:null,mine:{xp:0,pb},note,local:true})}
-function showResults(d){
+let adWait=false;
+async function showResults(d){
+  if(!sess||!meR||adWait)return;
+  if(ads.on&&!d.adDone){adWait=true;state='finished';const s0=sess;await ads.interstitial('race_end');adWait=false;if(sess!==s0)return;d.adDone=true}
+  renderResults(d)}
+function renderResults(d){
   if(!sess||!meR)return;state='finished';const md=sess.mode,arena=md==='arena',m=d.mine||{};
   let rows;
   if(d.solo||d.local){const myT=d.res?.[0]?.time??meR.fin;
@@ -466,12 +497,17 @@ function showResults(d){
     (arena?`<td>${r.score??0}</td><td>${r.kos??0}</td>`:md==='team'?`<td class="team${r.team}">${r.team?'BLUE':'RED'}</td>`:'')+`<td>${arena?'':r.out?'OUT':r.time==null?(r.bot?'racing…':md==='survival'?'SURVIVED':'DNF'):fmt(r.time)}</td></tr>`).join('');
   const lines=[];
   if(d.guest)lines.push('Playing as guest — <b>log in</b> (Profile) to earn XP, unlock content and appear on the leaderboards.');
-  else if(d.local)lines.push(esc(d.note||''));
+  else if(d.local)lines.push(PORTAL?d.note||'':esc(d.note||''));
   else{lines.push(`+${m.xp||0} XP · Level ${m.level||'?'}${m.levelUp?' — <b>LEVEL UP!</b>':''}`);if(m.ach?.length)lines.push('Achievement: '+m.ach.join(', '));if(m.challenges?.length)lines.push('Challenge complete: '+m.challenges.join(', '));if(d.note)lines.push('<small>'+esc(d.note)+'</small>')}
   if(m.drift>0)lines.push(`Drift score (server): <b>${m.drift.toLocaleString()}</b>`);
   if(COMBAT_MODES.includes(md)&&!d.local)lines.push('<small>Combat modes count for combat rankings, not time records.</small>');
   $('rxp').innerHTML=lines.join('<br>');
-  $('again').style.display=again?'':'none';show('hud','result');
+  $('again').style.display=again?'':'none';
+  if(trial){trial=null;buildGarage();buildChars()}   // a test drive lasts one race
+  if(me?.place===1&&rows.length>1||m.wr||m.pb)ads.happy();
+  const nl=trialOk()&&nextLockedCar();$('adtrial').style.display=nl?'':'none';
+  if(nl)$('adtrial').innerHTML=`📺 TRY THE ${esc(CARS[nl].name).toUpperCase()} NEXT RACE`,$('adtrial').onclick=()=>offerTrial({kind:'car',id:nl},`Reach level ${CARS[nl].lvl} to drive it.`);
+  show('hud','result');
   if(token)refreshProfile();
 }
 $('again').onclick=()=>{if(sess?.kind==='private'){state='menu';inLobby=true;show('lobby');if(net.lobby){H.lobby(net.lobby)}}else again?.()};
@@ -573,6 +609,7 @@ function loop(now){
   requestAnimationFrame(loop);
   const dtAll=Math.min((now-prev)/1000,.2),steps=Math.ceil(dtAll/.034)||1;let dt=dtAll/steps;prev=now;const inp=ctl.read(menuOpen());   // small fixed steps keep game time = real time on slow devices
   if(!track||!meR){renderer.render(scene,cam);return}
+  const act=!paused&&['countdown','racing','roam'].includes(state);if(act!==wasActive){wasActive=act;act?ads.gameplayStart():ads.gameplayStop()}
   if(state==='countdown'&&!paused){cd-=dtAll;const n=Math.ceil(cd);if(n!==lastN){lastN=n;audio.beep(n>0?440:880,.25)}$('count').textContent=n>0?n:'GO!';
     if(cd<=0){state='racing';setTimeout(()=>{if(state!=='countdown')$('count').textContent=''},800)}}
   const sim=!paused&&['racing','roam','finished','countdown'].includes(state);
@@ -629,5 +666,12 @@ addEventListener('gamepadconnected',()=>setTimeout(padMsg,100));addEventListener
 if(new URLSearchParams(location.search).has('autotest'))api('config').then(c=>{if(c.test)window.__ad=makeTestHook()});   // only on a server started with ACHOTA_TEST=1
 const makeTestHook=()=>({auto:false,net,get state(){return state},get me(){return meR&&{total:S.total,time:S.time,fin:meR.fin,hp:S.hp}},racers:()=>racers.map(r=>({name:r.name,bot:!!r.bot,remote:!!r.remote,fin:r.fin,out:r.out,score:r.score,tot:Math.round(prog(r))})),ctl});
 
+let wasActive=false;
+ads.hooks.mute=on=>audio.mute(on);
+ads.init().then(()=>{if(ads.device){document.body.classList.add('sdkdev');document.body.classList.toggle('touchui',ads.device!=='desktop')}});
+if(PORTAL){const pb=document.querySelector('#menu [data-go=play]');pb.removeAttribute('data-go');pb.textContent='RACE NOW';
+  pb.onclick=()=>{audio.init();audio.sfx('ui');startSolo()};
+  const setup=document.createElement('button');setup.className='btn';setup.dataset.go='play';setup.textContent='RACE SETUP';pb.after(setup);
+  setup.addEventListener('click',()=>{audio.init();audio.sfx('ui');show('play')})}
 setQuality(prefs.gfx);buildGarage();buildChars();menuScene();updChip();sel();ensureNet();refreshProfile();
-requestAnimationFrame(loop);
+requestAnimationFrame(t=>{loop(t);ads.loadingStop()});

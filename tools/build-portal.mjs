@@ -1,0 +1,26 @@
+// Builds an upload-ready copy of the game for a web portal (CrazyGames, Poki…).
+// Usage:  node tools/build-portal.mjs crazygames      ->  dist/crazygames/ and dist/achota-drives-crazygames.zip
+// Portal builds are single-player (AI races, career, free roam, time trial): portals host static files only,
+// so the online server features (accounts, quick match, leaderboards) are hidden there. Progress and XP are saved in the browser.
+import fs from 'fs';import path from 'path';import {execSync} from 'child_process';import {fileURLToPath} from 'url';
+
+const portal=(process.argv[2]||'crazygames').toLowerCase();
+if(!['crazygames','poki'].includes(portal)){console.error('Portal must be crazygames or poki');process.exit(1)}
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),out=path.join(root,'dist',portal);
+const CLIENT=fs.readdirSync(root).filter(f=>/\.(js|css)$/.test(f)&&!['server.js','db.js'].includes(f));
+
+fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(path.join(out,'lib'),{recursive:true});
+for(const f of CLIENT)fs.copyFileSync(path.join(root,f),path.join(out,f));
+fs.copyFileSync(path.join(root,'lib/three.module.js'),path.join(out,'lib/three.module.js'));
+
+let html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+// no game server on a portal: drop the socket.io script (it would 404) and tell the game which portal it is on
+html=html.replace(/<script src="\/socket\.io\/socket\.io\.js"><\/script>\n?/,'');
+html=html.replace('<script type="module" src="main.js"></script>',`<script>window.ACHOTA_PORTAL=${JSON.stringify(portal)}</script>\n<script type="module" src="main.js"></script>`);
+if(/src="\//.test(html)||/href="\//.test(html))throw new Error('Absolute path left in index.html — portals need relative paths');
+fs.writeFileSync(path.join(out,'index.html'),html);
+
+const zip=path.join(root,'dist',`achota-drives-${portal}.zip`);fs.rmSync(zip,{force:true});
+execSync(`cd "${out}" && zip -qr "${zip}" .`);
+const size=f=>fs.statSync(f).size,total=fs.readdirSync(out,{recursive:true}).map(f=>path.join(out,f)).filter(f=>fs.statSync(f).isFile()).reduce((a,f)=>a+size(f),0);
+console.log(`Built ${path.relative(root,out)}  (${(total/1e6).toFixed(2)} MB, ${fs.readdirSync(out,{recursive:true}).length} entries)\nZip: ${path.relative(root,zip)} (${(size(zip)/1e6).toFixed(2)} MB)`);
