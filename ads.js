@@ -2,7 +2,9 @@
 // One small wrapper so the game code never talks to a portal SDK directly.
 //
 // Which provider is used:
-//   window.ACHOTA_PORTAL = 'crazygames' | 'poki'     (set by the portal build, see tools/build-portal.mjs)
+//   window.ACHOTA_PORTAL = 'crazygames' | 'poki' | 'playgama' | 'gamedistribution' | 'itch'
+//                           (set by the portal build, see tools/build-portal.mjs; 'itch' = portal mode without ads)
+//   window.ACHOTA_GD_ID   = GameDistribution game id (from the GD control panel)
 //   window.ACHOTA_ADSENSE = 'ca-pub-XXXXXXXXXXXXXXXX' (your own site, once Google approves H5 Games Ads)
 //   ?portal=mock in the URL                           (shows a fake 3-second ad, for testing)
 // With none of these, every call is a harmless no-op and rewarded ads are simply not offered.
@@ -16,7 +18,7 @@
 const MIN_GAP=120000;   // never ask for more than one interstitial every 2 minutes ourselves (portals add their own cooldown)
 const qs=new URLSearchParams(location.search);
 const pick=()=>{const p=(qs.get('portal')||window.ACHOTA_PORTAL||'').toLowerCase();
-  if(['crazygames','poki','mock'].includes(p))return p;
+  if(['crazygames','poki','playgama','gamedistribution','mock'].includes(p))return p;
   if(window.ACHOTA_ADSENSE)return'adsense';
   return'none'};
 
@@ -49,6 +51,31 @@ P.poki={
   async show(type){
     if(type==='reward')return!!(await sdk.rewardedBreak(()=>ads.hooks.mute(true)).finally(()=>ads.hooks.mute(false)));
     await sdk.commercialBreak(()=>ads.hooks.mute(true)).finally(()=>ads.hooks.mute(false));return true}
+};
+
+// ---- Playgama Bridge (one SDK for Playgama + 25 partner platforms) ----
+P.playgama={
+  async init(){await loadScript('https://bridge.playgama.com/v2/stable/playgama-bridge.js');sdk=window.bridge;await sdk.initialize();
+    try{sdk.platform.on(sdk.EVENT_NAME.PAUSE_STATE_CHANGED,p=>ads.hooks.mute(!!p));sdk.platform.on(sdk.EVENT_NAME.AUDIO_STATE_CHANGED,on=>ads.hooks.mute(!on))}catch{}
+    try{if(!sdk.advertisement.isRewardedSupported)rewardsOff=true}catch{}},
+  loadingStart(){},loadingStop(){try{sdk.platform.sendMessage('game_ready')}catch{}},
+  start(){},stop(){},happy(){},
+  show(type,name){return new Promise(ok=>{const A=sdk.advertisement,rw=type==='reward',ev=rw?sdk.EVENT_NAME.REWARDED_STATE_CHANGED:sdk.EVENT_NAME.INTERSTITIAL_STATE_CHANGED;
+    let got=false,open=false,done=false;
+    const h=st=>{if(done)return;if(st==='opened'){open=true;ads.hooks.mute(true)}else if(st==='rewarded')got=true;
+      else if(st==='closed'||st==='failed'){done=true;if(open)ads.hooks.mute(false);try{A.off(ev,h)}catch{}ok(rw?got:st==='closed')}};
+    A.on(ev,h);rw?A.showRewarded(name):A.showInterstitial(name)})}
+};
+
+// ---- GameDistribution (needs the game id from the GD control panel) ----
+P.gamedistribution={
+  async init(){if(!window.ACHOTA_GD_ID)throw new Error('ACHOTA_GD_ID not set');
+    window.GD_OPTIONS={gameId:window.ACHOTA_GD_ID,onEvent(e){
+      if(e.name==='SDK_GAME_PAUSE')ads.hooks.mute(true);else if(e.name==='SDK_GAME_START')ads.hooks.mute(false)}};
+    await loadScript('https://html5.api.gamedistribution.com/main.min.js');
+    for(let i=0;i<100&&!window.gdsdk;i++)await new Promise(r=>setTimeout(r,100));sdk=window.gdsdk;if(!sdk)throw new Error('gdsdk missing')},
+  loadingStart(){},loadingStop(){},start(){},stop(){},happy(){},
+  async show(type){try{await sdk.showAd(type==='reward'?'rewarded':undefined);return true}catch{return false}finally{ads.hooks.mute(false)}}
 };
 
 // ---- Google AdSense H5 Games Ads (own website) ----

@@ -7,6 +7,12 @@ The game earns from ads through one wrapper, `ads.js`. With no ad provider set, 
 |---|---|---|
 | CrazyGames | Upload at developer.crazygames.com. Starts in Basic Launch (no ads); if players like it, Full Launch turns on the revenue share. | `node tools/build-portal.mjs crazygames` → `dist/achota-drives-crazygames.zip` |
 | Poki | Curated; apply at developers.poki.com. Usually web-exclusive, so decide before uploading elsewhere. | `node tools/build-portal.mjs poki` |
+| Playgama | Upload at developer.playgama.com. Non-exclusive; Bridge SDK also distributes to partner sites. | `node tools/build-portal.mjs playgama` |
+| GameDistribution | Create the game in the GD control panel, copy its game id, then build. Non-exclusive syndication network. | `node tools/build-portal.mjs gamedistribution GAME_ID` |
+| itch.io | Upload as an HTML5 game; no ads, but itch lets players donate / pay what they want. | `node tools/build-portal.mjs itch` |
+
+`node tools/build-portal.mjs all` builds every portal (GameDistribution only when a game id is given).
+Poki is web-exclusive: if Poki accepts the game, it must come off the other web portals.
 
 Portal builds are single-player (AI races, career, time trial, free roam). Accounts, quick match and leaderboards need the Node server, so they are hidden there; XP and unlocks are saved in the browser instead.
 Submission text and covers: `marketing/crazygames/`.

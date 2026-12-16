@@ -1,11 +1,17 @@
 // Builds an upload-ready copy of the game for a web portal (CrazyGames, Poki…).
 // Usage:  node tools/build-portal.mjs crazygames      ->  dist/crazygames/ and dist/achota-drives-crazygames.zip
+//         node tools/build-portal.mjs gamedistribution GD_GAME_ID
+//         node tools/build-portal.mjs all                (every portal; GameDistribution only if GD_GAME_ID is given)
 // Portal builds are single-player (AI races, career, free roam, time trial): portals host static files only,
 // so the online server features (accounts, quick match, leaderboards) are hidden there. Progress and XP are saved in the browser.
 import fs from 'fs';import path from 'path';import {execSync} from 'child_process';import {fileURLToPath} from 'url';
 
-const portal=(process.argv[2]||'crazygames').toLowerCase();
-if(!['crazygames','poki'].includes(portal)){console.error('Portal must be crazygames or poki');process.exit(1)}
+const PORTALS=['crazygames','poki','playgama','gamedistribution','itch'];
+const arg=(process.argv[2]||'crazygames').toLowerCase(),gdId=process.argv[3]||process.env.GD_GAME_ID||'';
+if(arg==='all'){for(const p of PORTALS)if(p!=='gamedistribution'||gdId)execSync(`node "${fileURLToPath(import.meta.url)}" ${p} ${gdId}`,{stdio:'inherit'});process.exit(0)}
+const portal=arg;
+if(!PORTALS.includes(portal)){console.error('Portal must be one of: '+PORTALS.join(', '));process.exit(1)}
+if(portal==='gamedistribution'&&!gdId){console.error('GameDistribution needs the game id: node tools/build-portal.mjs gamedistribution YOUR_GD_GAME_ID');process.exit(1)}
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),out=path.join(root,'dist',portal);
 const CLIENT=fs.readdirSync(root).filter(f=>/\.(js|css)$/.test(f)&&!['server.js','db.js'].includes(f));
 
@@ -16,9 +22,11 @@ fs.copyFileSync(path.join(root,'lib/three.module.js'),path.join(out,'lib/three.m
 let html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 // no game server on a portal: drop the socket.io script (it would 404) and tell the game which portal it is on
 html=html.replace(/<script src="\/socket\.io\/socket\.io\.js"><\/script>\n?/,'');
-html=html.replace('<script type="module" src="main.js"></script>',`<script>window.ACHOTA_PORTAL=${JSON.stringify(portal)}</script>\n<script type="module" src="main.js"></script>`);
+const cfg=`window.ACHOTA_PORTAL=${JSON.stringify(portal)}`+(portal==='gamedistribution'?`;window.ACHOTA_GD_ID=${JSON.stringify(gdId)}`:'');
+html=html.replace('<script type="module" src="main.js"></script>',`<script>${cfg}</script>\n<script type="module" src="main.js"></script>`);
 if(/src="\//.test(html)||/href="\//.test(html))throw new Error('Absolute path left in index.html — portals need relative paths');
 fs.writeFileSync(path.join(out,'index.html'),html);
+if(portal==='playgama')fs.writeFileSync(path.join(out,'playgama-bridge-config.json'),JSON.stringify({},null,2));   // Bridge reads this file next to index.html
 
 const zip=path.join(root,'dist',`achota-drives-${portal}.zip`);fs.rmSync(zip,{force:true});
 execSync(`cd "${out}" && zip -qr "${zip}" .`);
