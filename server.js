@@ -9,7 +9,8 @@ import * as DB from './db.js';
 const root=path.dirname(fileURLToPath(import.meta.url)),port=process.env.PORT||3000;
 const OPT={wx:['map','clear','cloudy','rain','heavy','fog','snow','sand','auto'],tod:['map','morning','day','sunset','night'],mode:['classic','combat','arena','team','survival']};
 const MAXP=5,QUICK_WAIT=(+process.env.QUICK_WAIT_SECONDS||25)*1000,RECONNECT_GRACE=20000;
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.glb':'model/gltf-binary','.json':'application/json'};
+const BINARY=new Set(['.glb']);   // 3D models: no charset, cache for a day
 const HIDDEN=new Set(['server.js','db.js']);
 const RACE_MAPS=Object.keys(MAPS).filter(m=>!MAPS[m].arena);
 const ANG=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -44,7 +45,7 @@ const srv=http.createServer((req,res)=>{
   const f=path.normalize(path.join(root,p));
   if(!f.startsWith(root+path.sep)||!types[path.extname(f)]||HIDDEN.has(path.basename(f))){res.writeHead(404);return res.end('Not found')}
   fs.readFile(f,(e,d)=>{if(e){res.writeHead(404);return res.end('Not found')}
-    res.writeHead(200,{'Content-Type':types[path.extname(f)]+'; charset=utf-8'});res.end(d)});
+    const ext=path.extname(f);res.writeHead(200,BINARY.has(ext)?{'Content-Type':types[ext],'Cache-Control':'public, max-age=86400'}:{'Content-Type':types[ext]+'; charset=utf-8'});res.end(d)});
 });
 
 // ---------- Rooms ----------

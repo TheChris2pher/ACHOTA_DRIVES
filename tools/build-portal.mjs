@@ -19,11 +19,15 @@ const CLIENT=fs.readdirSync(root).filter(f=>/\.(js|css)$/.test(f)&&!['server.js'
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(path.join(out,'lib'),{recursive:true});
 for(const f of CLIENT)fs.copyFileSync(path.join(root,f),path.join(out,f));
 fs.copyFileSync(path.join(root,'lib/three.module.js'),path.join(out,'lib/three.module.js'));
+// 3D models: kept in models/<kind>/ ; CrazyGames wants loose top-level files, so there they become <kind>_<name>.glb (see assets.js modelURL)
+for(const kind of fs.readdirSync(path.join(root,'models')))for(const f of fs.readdirSync(path.join(root,'models',kind)).filter(f=>f.endsWith('.glb'))){
+  if(target==='crazygames')fs.copyFileSync(path.join(root,'models',kind,f),path.join(out,kind+'_'+f));
+  else{fs.mkdirSync(path.join(out,'models',kind),{recursive:true});fs.copyFileSync(path.join(root,'models',kind,f),path.join(out,'models',kind,f))}}
 
 let html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 // no game server on a portal: drop the socket.io script (it would 404) and tell the game which portal it is on
 html=html.replace(/<script src="\/socket\.io\/socket\.io\.js"><\/script>\n?/,'');
-const cfg=`window.ACHOTA_PORTAL=${JSON.stringify(portal)}`+(target==='crazygames'?';window.ACHOTA_NOADS=true':'')+(portal==='gamedistribution'?`;window.ACHOTA_GD_ID=${JSON.stringify(gdId)}`:'');
+const cfg=`window.ACHOTA_PORTAL=${JSON.stringify(portal)}`+(target==='crazygames'?';window.ACHOTA_NOADS=true;window.ACHOTA_FLAT=true':'')+(portal==='gamedistribution'?`;window.ACHOTA_GD_ID=${JSON.stringify(gdId)}`:'');
 if(portal==='crazygames')   // start the SDK first: its Data module (saved progress) must be ready before the game reads its saves
   html=html.replace('<script type="module" src="main.js"></script>',`<script>${cfg}</script>\n<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>\n<script type="module">window.ACHOTA_SDK_READY=(async()=>{try{await window.CrazyGames.SDK.init()}catch(e){console.warn('[ads] SDK init failed',e)}})();await window.ACHOTA_SDK_READY;import('./main.js')</script>`);
 else html=html.replace('<script type="module" src="main.js"></script>',`<script>${cfg}</script>\n<script type="module" src="main.js"></script>`);

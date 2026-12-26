@@ -3,11 +3,11 @@ import * as THREE from 'three';
 // Also: planar reflections (wet roads, sea) and volumetric light cones (street lamps, headlights).
 // Everything sits in this one file so portal builds (which copy only top-level files) keep working.
 
-// Graphics presets. refl = reflection resolution (0 = off), grass = scenery density multiplier
+// Graphics presets. real = density of real 3D scenery models (0 = procedural only), refl = reflection resolution (0 = off), grass = scenery density multiplier
 export const QUALITY={
-  low:  {name:'low',  msaa:0,bloom:false,rays:false,refl:0,  grass:0,  shadows:false,pr:1,  raySteps:0},
-  high: {name:'high', msaa:4,bloom:true, rays:true, refl:.5, grass:1,  shadows:true, pr:1.5,raySteps:32},
-  ultra:{name:'ultra',msaa:4,bloom:true, rays:true, refl:.75,grass:1.8,shadows:true, pr:2,  raySteps:48}
+  low:  {name:'low',  real:0,  msaa:0,bloom:false,rays:false,refl:0,  grass:0,  shadows:false,pr:1,  raySteps:0},
+  high: {name:'high', real:1,  msaa:4,bloom:true, rays:true, refl:.5, grass:1,  shadows:true, pr:1.5,raySteps:32},
+  ultra:{name:'ultra',real:1.5,msaa:4,bloom:true, rays:true, refl:.75,grass:1.8,shadows:true, pr:2,  raySteps:48}
 };
 export const qOf=g=>QUALITY[g]||QUALITY.high;
 

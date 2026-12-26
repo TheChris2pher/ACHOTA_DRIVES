@@ -4,7 +4,7 @@ import {gridPos,trafficAt,scProject,nearestIdx} from './trackdata.js';
 import {Controls,DEFAULT_KEYS,KEY_NAMES} from './controls.js';
 import {CARS,carCfg} from './cars.js';
 import {CHARS,COMBAT,MODES,COMBAT_MODES,ARENA,SURVIVAL,TEAM_PTS,HELMETS,CAREER,tierOf,levelOf} from './characters.js';
-import {makeCar,drawPortrait} from './carmodel.js';
+import {makeCar,drawPortrait,loadCarModels,TRAFFIC_GLB} from './carmodel.js';
 import {audio} from './audio.js';
 import {net,online,connect,api} from './multiplayer.js';
 import {ads} from './ads.js';
@@ -122,7 +122,7 @@ function fxAt(r,k){const p=r.mesh.position;ring(p.x,p.y,p.z,FXC[k]??0xffffff,FXS
 let racers=[],meR=null,S=null,traffic=[],trafficM=[],elimN=0;
 const BOTN=['RAVEN','KITE','NOVA','JINX','ROOK','ECHO','VEGA','ONYX'];
 function loadMap(id){
-  clearRacers();scene.traverse(m=>{if(m!==scene)dispose(m)});scene.clear();
+  clearRacers();track?.real?.dispose();scene.traverse(m=>{if(m!==scene)dispose(m)});scene.clear();
   curMap=id;track=buildTrack(scene,MAPS[id],renderer,prefs.gfx,post.mirror);({P,T,R,N,seg}=track);post.sunDir=track.env.sunDir;makeParticles();makeFx();mini();
 }
 function newState(slot){const g=gridPos(track,slot);
@@ -145,6 +145,10 @@ function addBots(n,from){
     r.skill=base+(Math.random()-.5)*.06;r.lane=0;r.laneT=0;racers.push(r)}
 }
 const lampOn=()=>{const u=meR?.mesh.userData,l=u?.lamp;if(l&&envT){l.intensity=envT.elev<5?3:0;u.beams.forEach(b=>b.visible=envT.elev<5)}};
+// Real car bodies load in the background; cars built before that are rebuilt once they arrive.
+function swapCar(m){const sp=m.userData.spec;if(!sp)return m;const n=makeCar(sp.cf,sp.o);n.position.copy(m.position);n.rotation.copy(m.rotation);
+  if(m.parent){m.parent.add(n);m.parent.remove(m)}return n}
+loadCarModels().then(()=>{racers.forEach(r=>{r.mesh=swapCar(r.mesh);headlights(r)});trafficM.forEach((m,k)=>trafficM[k]=swapCar(m));lampOn()});
 function headlights(r){const hl=r.mesh?.userData.hl;if(hl)hl.emissiveIntensity=envT&&envT.elev<5?4:1.2}   // brighter (and blooming) after dark
 function menuScene(){
   if(state!=='menu')return;
@@ -380,7 +384,7 @@ function setupRace(map,opt,players,bots=0){
   if(bots)addBots(bots,players.length);
   if(MAPS[map].th.traffic&&prefs.traffic!=='off'&&!['trial','arena'].includes(sess.mode)&&sess.kind!=='roam'||(sess.kind==='roam'&&MAPS[map].th.traffic)){
     const cols=[0x9aa0a8,0x1d2a44,0xe8e8e8,0x2a2a2a,0x7a1a1a,0x3a5a7a,0xc9b78a];
-    trafficAt(track,MAPS[map],0).forEach((c,k)=>{const m=makeCar(CARS[k%3?'comet':'rhino'],{paint:cols[k%cols.length],rim:0x888888});scene.add(m);trafficM.push(m)})}
+    trafficAt(track,MAPS[map],0).forEach((c,k)=>{const m=makeCar(CARS[k%3?'comet':'rhino'],{paint:cols[k%cols.length],rim:0x888888,model:TRAFFIC_GLB[k%TRAFFIC_GLB.length]});scene.add(m);trafficM.push(m)})}
   lampOn();camH=S.h;cam.position.set(S.x-Math.sin(S.h)*10,4.6+S.y,S.z-Math.cos(S.h)*10);
   track.cps.forEach(c=>c.mark(false));$('count').textContent='';buildAbil();
   document.body.classList.toggle('combat',combatOn());document.body.classList.toggle('roam',sess.kind==='roam');
@@ -655,7 +659,7 @@ function loop(now){
       if(partType==='sand'&&sp>15)puff(bx,s.y+.3,bz,0xd9a066,(Math.random()-.5)*3,1,(Math.random()-.5)*3,.7,1.4,.3)}}   // dust
   if(sim&&meR.s.drift&&Math.hypot(S.vx,S.vz)>8&&state==='racing'&&Math.random()<.01)audio.beep(80,.05,'square',.02);
   audio.engine(Math.hypot(S.vx,S.vz)/meR.cfg.vmax||0,state!=='menu'&&state!=='loading',S.drift);
-  updateWeather(dt);updateFx(dt);track.follow(S.x,S.z);track.tick(now/1000);WIND.uTime.value+=dt;
+  updateWeather(dt);updateFx(dt);track.follow(S.x,S.z);track.tick(now/1000);track.real?.update(cam.position,now);WIND.uTime.value+=dt;
   post.mirror.y=(S.inSc?S.scY:P[S.last].y)+.03;   // reflection plane follows the road height under the player
   if(sess?.online&&(state==='racing'||state==='roam'||state==='finished')&&now-lastSend>66){lastSend=now;
     net.s.emit('st',{x:S.x,z:S.z,h:S.h,f:(S.boost||(S.ab.t>0&&meR.char==='blaze')?1:0)|(S.shield>0?2:0)|(S.cloak>0?4:0)})}

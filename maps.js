@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {Sky} from './sky.js';
 import {MAPS,computeTrack,scProject} from './trackdata.js';export {MAPS};
 import {qOf,coneGeo,coneMat} from './fx.js';
+import {planReal,spawnReal,realBiome,REAL_NEAR} from './scenery.js';
 import {normalFrom,asphaltPBR,puddleTex,rockSet,concreteSet,waveNormal,addWind,tuftGeo} from './pbr.js';
 
 // ---------- Small helpers: repeatable random numbers, smooth noise, canvas textures ----------
@@ -153,26 +154,29 @@ export function buildTrack(scene,map,renderer,gfx='high',mirror=null){
   rail.count=n;post.count=np;rail.castShadow=rail.receiveShadow=true;scene.add(rail);if(np)scene.add(post);
 
   // ---------- Scenery ----------
-  const free=(x,z,clear)=>{const nn=near(x,z);return nn.e>clear&&!(th.sea&&z<-25)&&!inSc(x,z)};
+  let REAL=null;   // real 3D models near the road (High/Ultra); procedural scenery keeps clear of them
+  const free=(x,z,clear)=>{const nn=near(x,z);return nn.e>clear&&!(th.sea&&z<-25)&&!inSc(x,z)&&!(REAL&&REAL.blocked(x,z,1))};
   const scatter=(count0,minE,maxE,fn)=>{const count=Math.round(count0*Q);let k=0,tries=0;while(k<count&&tries<count*25){tries++;const x=gx0+rnd()*GW*CELL,z=gz0+rnd()*GH*CELL,nn=near(x,z);if(nn.e<minE||nn.e>maxE||!free(x,z,minE))continue;if(fn(x,heightAt(x,z),z,nn.e,k)!==false)k++}};
   const inst=(geo,mat,cnt)=>{const m=new THREE.InstancedMesh(geo,mat,Math.max(1,cnt));m.count=0;m.castShadow=true;m.receiveShadow=true;scene.add(m);return m};
   const put=(m,x,y,z,sx,sy,sz,ry=0,col)=>{d.position.set(x,y,z);d.rotation.set(0,ry,0);d.scale.set(sx,sy,sz);d.updateMatrix();m.setMatrixAt(m.count,d.matrix);if(col)m.setColorAt(m.count,col);m.count++};
   const fl=B.flora,C=new THREE.Color();
+  if(QP.real&&realBiome(fl))REAL=planReal({fl,seed:id.length*131+N*7,density:QP.real,L,P,T,R,Wd,N,near,heightAt,inSc,sea:th.sea});
+  const RN=REAL?REAL_NEAR:0;   // procedural trees start beyond the real ones
   if(fl==='palm'){const tr=inst(new THREE.CylinderGeometry(.2,.38,8,7).translate(0,4,0),std(0x8a6a48,{roughness:.9}),500),lf=inst(new THREE.ConeGeometry(.7,5.5,4).translate(0,2.75,0),std(0x3f8f3a,{roughness:.8,flatShading:true}),3000);
     addWind(lf.material,{amp:.32,h:5.5});   // fronds sway
-    scatter(500,6,260,(x,y,z)=>{const s=.8+rnd()*.6,ry=rnd()*6;put(tr,x,y,z,s,s,s,ry);for(let j=0;j<6;j++){d.position.set(x,y+8*s,z);d.rotation.set(1.1+rnd()*.3,j*1.047+rnd()*.4,0,'YXZ');d.scale.set(s,s,s);d.updateMatrix();lf.setMatrixAt(lf.count++,d.matrix)}})}
+    scatter(500,Math.max(6,RN),260,(x,y,z)=>{const s=.8+rnd()*.6,ry=rnd()*6;put(tr,x,y,z,s,s,s,ry);for(let j=0;j<6;j++){d.position.set(x,y+8*s,z);d.rotation.set(1.1+rnd()*.3,j*1.047+rnd()*.4,0,'YXZ');d.scale.set(s,s,s);d.updateMatrix();lf.setMatrixAt(lf.count++,d.matrix)}})}
   if(fl==='forest'||fl==='snowpine'){const snowy=fl==='snowpine',tr=inst(new THREE.CylinderGeometry(.22,.34,3,6).translate(0,1.5,0),std(0x5a4030),2400),
       c1=inst(new THREE.ConeGeometry(2.4,6,8).translate(0,5,0),std(0xffffff,{flatShading:true,roughness:.9}),2400),c2=inst(new THREE.ConeGeometry(1.7,4.6,8).translate(0,8,0),std(0xffffff,{flatShading:true,roughness:.9}),2400),
       bl=fl==='forest'?inst(new THREE.IcosahedronGeometry(3,0).translate(0,6.5,0),std(0xffffff,{flatShading:true,roughness:.9}),800):null;
     addWind(c1.material,{amp:.1,h:11});addWind(c2.material,{amp:.14,h:12.6});if(bl)addWind(bl.material,{amp:.18,h:9.5});
-    scatter(2200,5,420,(x,y,z,e)=>{if(y>(B.snow>0?B.snow+40:9e9))return false;const s=.7+rnd()*.9;
+    scatter(2200,Math.max(5,RN),420,(x,y,z,e)=>{if(y>(B.snow>0?B.snow+40:9e9))return false;const s=.7+rnd()*.9;
       if(bl&&y<60&&rnd()<.35){put(tr,x,y,z,s,s*1.5,s);put(bl,x,y,z,s,s*(.8+rnd()*.4),s,rnd()*6,C.setHSL(.22+rnd()*.08,.45,.25+rnd()*.12));return}
       put(tr,x,y,z,s,s,s);const g=snowy?C.setHSL(.38,.25,.22+rnd()*.05):C.setHSL(.33+rnd()*.05,.4,.16+rnd()*.07);put(c1,x,y,z,s,s,s,rnd()*6,g);
       put(c2,x,y,z,s,s,s,rnd()*6,snowy?C.set(0xf2f5f8):g)})}
   if(fl==='desert'){const ca=inst(new THREE.CylinderGeometry(.35,.4,5,8).translate(0,2.5,0),std(0x4f7a3a,{roughness:.8}),300),sh=inst(new THREE.IcosahedronGeometry(1,0).translate(0,.5,0),std(0xffffff,{flatShading:true}),700);
-    scatter(260,6,300,(x,y,z)=>{const s=.6+rnd()*.8;put(ca,x,y,z,s,s,s)});scatter(700,4,400,(x,y,z)=>{const s=.5+rnd()*1.4;put(sh,x,y,z,s,s*.6,s,rnd()*6,C.setHSL(.15+rnd()*.06,.35,.3+rnd()*.1))})}
+    scatter(260,Math.max(6,RN),300,(x,y,z)=>{const s=.6+rnd()*.8;put(ca,x,y,z,s,s,s)});scatter(700,Math.max(4,RN*.6),400,(x,y,z)=>{const s=.5+rnd()*1.4;put(sh,x,y,z,s,s*.6,s,rnd()*6,C.setHSL(.15+rnd()*.06,.35,.3+rnd()*.1))})}
   if(B.rocks){const rk=inst(new THREE.DodecahedronGeometry(1,0),std(0xffffff,{...rockSet(1),flatShading:true,roughness:1}),1400);
-    scatter(Math.round(1200*B.rocks),6,500,(x,y,z)=>{const s=1+rnd()**2*(fl==='desert'?9:6);C.set(B.rock).multiplyScalar(1.05+rnd()*.6);put(rk,x,y+s*.15,z,s*(.8+rnd()*.6),s*(.5+rnd()*.7),s*(.8+rnd()*.6),rnd()*6,C)})}
+    scatter(Math.round(1200*B.rocks),Math.max(6,RN*.7),500,(x,y,z)=>{const s=1+rnd()**2*(fl==='desert'?9:6);C.set(B.rock).multiplyScalar(1.05+rnd()*.6);put(rk,x,y+s*.15,z,s*(.8+rnd()*.6),s*(.5+rnd()*.7),s*(.8+rnd()*.6),rnd()*6,C)})}
   if(fl==='city'||fl==='industry'||fl==='arena'){
     const win=(lit)=>{const oc=document.createElement('canvas');oc.width=128;oc.height=256;const ox=oc.getContext('2d');ox.fillStyle='rgb(255,214,40)';ox.fillRect(0,0,128,256);   // walls: rough .84, metal .16
       const m=tex(128,256,(g,w,h)=>{g.fillStyle='#1c1d22';g.fillRect(0,0,w,h);for(let y=6;y<h;y+=12)for(let x=6;x<w;x+=12){const on=rnd()<lit;g.fillStyle=on?(rnd()<.5?'#ffd89a':'#cfe8ff'):'#2a2c33';g.fillRect(x,y,7,8);
@@ -255,6 +259,7 @@ export function buildTrack(scene,map,renderer,gfx='high',mirror=null){
 
   const follow=(x,z)=>{sky.position.set(x,0,z);stars.position.set(x,0,z);clouds.position.set(x*.6,0,z*.6);
     sun.target.position.set(x,0,z);const l=sunDir.y>0?sunDir:new THREE.Vector3(.3,.8,.4);sun.position.set(x+l.x*250,Math.max(60,l.y*250),z+l.z*250)};
+  const real=REAL?spawnReal(scene,REAL,{range:QP.real>1?650:450}):null;
   const tick=time=>{if(seaN){seaN.offset.set(time*.004,time*.0027)}};
-  return{...t,cps,follow,heightAt,tick,sea:!!th.sea,env:{fog:scene.fog,sun,hemi,road:roadMat,setSky,sunDir,vol}};
+  return{...t,cps,follow,heightAt,tick,real,sea:!!th.sea,env:{fog:scene.fog,sun,hemi,road:roadMat,setSky,sunDir,vol}};
 }
