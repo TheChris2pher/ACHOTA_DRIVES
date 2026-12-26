@@ -8,6 +8,8 @@ import {makeCar,drawPortrait} from './carmodel.js';
 import {audio} from './audio.js';
 import {net,online,connect,api} from './multiplayer.js';
 import {ads} from './ads.js';
+import {Post,qOf,VOL} from './fx.js';
+import {WIND} from './pbr.js';
 
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ANG=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const IDLE={thr:0,brake:.5,steer:0,nitro:false,drift:false,hold:true};   // hold = brake only, never reverse
@@ -32,11 +34,13 @@ const myLoadout=()=>({car:trial?.kind==='car'?trial.id:carOk(prefs.car)?prefs.ca
 const combatOn=()=>COMBAT_MODES.includes(sess?.mode),TEAMC=['#ff4a3a','#3a9bff'];
 
 // ================= Renderer =================
-const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,powerPreference:'high-performance'});
+// Anti-aliasing happens in the HDR render target (MSAA), so the canvas itself does not need it.
+const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:false,powerPreference:'high-performance'});
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;
-const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(62,1,.5,6000);
-const resize=()=>{renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};
-function setQuality(q){renderer.shadowMap.enabled=q==='high';renderer.setPixelRatio(q==='high'?Math.min(devicePixelRatio,2):1);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(62,1,.5,6000);cam.layers.enable(1);   // layer 1 = seen by the camera but not in reflections
+const post=new Post(renderer),dbs=new THREE.Vector2();   // bloom, sun shafts, colour grading, planar reflections
+const resize=()=>{renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.getDrawingBufferSize(dbs);post.setSize(dbs.x,dbs.y)};
+function setQuality(q){const qp=qOf(q);renderer.shadowMap.enabled=qp.shadows;renderer.setPixelRatio(Math.min(devicePixelRatio,qp.pr));post.q=qp;
   scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true)});resize()}
 addEventListener('resize',resize);
 const ctl=new Controls(prefs.keys);
@@ -63,28 +67,31 @@ const PRE={morning:{elev:12,az:110,turb:4,ray:1.6,fog:0xc9d4dc,sunc:0xffe2c0,si:
 document.querySelectorAll('.wxsel').forEach(s=>{s.add(new Option('Map default','map'));Object.entries(WX).forEach(([k,w])=>s.add(new Option(w.name,k)));s.add(new Option('Auto (changes)','auto'))});
 document.querySelectorAll('.todsel').forEach(s=>Object.entries(TOD).forEach(([k,v])=>s.add(new Option(v,k))));
 
-let track,P,T,R,N,seg,curMap=null,envT,wxSel='map',wxCur='clear',wxTimer=1e9,parts,rainL,partType=null;
+let track,P,T,R,N,seg,curMap=null,envT,envKey='day',wxSel='map',wxCur='clear',wxTimer=1e9,parts,rainL,partType=null;
 const wp={grip:0,vis:1,dark:0,n:0,wet:0},fogBase=new THREE.Color(),fogTmp=new THREE.Color();
 function setEnv(wx,tod){
   const th=MAPS[curMap].th,e=track.env,key=tod==='map'||!PRE[tod]?th.tod||'day':tod;envT={...PRE[key]};
   e.setSky(envT);fogBase.set(envT.fog);if(th.wx==='sand'&&key!=='night')fogBase.lerp(new THREE.Color(0xd9b07a),.5);renderer.toneMappingExposure=envT.exp;
+  envKey=key;post.exposure=envT.exp;post.sunCol.set(envT.sunc);envT.vol=envT.elev<0?1:envT.elev<8?.35:0;   // volumetric lamp cones: night, dimmer at dusk
   wxSel=wx;wxCur=wx==='map'||wx==='auto'||!WX[wx]?th.wx||'clear':wx;wxTimer=wx==='auto'?25+Math.random()*30:1e9;
   Object.assign(wp,{grip:WX[wxCur].grip,vis:WX[wxCur].vis,dark:WX[wxCur].dark,n:WX[wxCur].n||0,wet:WX[wxCur].wet||0});
+  post.setLook(key,curMap,wxCur);racers.forEach(headlights);
 }
 function makeParticles(){const a=new Float32Array(9000);for(let i=0;i<a.length;i+=3){a[i]=(Math.random()-.5)*70;a[i+1]=Math.random()*40;a[i+2]=(Math.random()-.5)*70}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(a,3));
   {const r=new Float32Array(1800*6);for(let i=0;i<r.length;i+=6){const x=(Math.random()-.5)*70,y=Math.random()*40,z=(Math.random()-.5)*70;r.set([x,y,z,x+.05,y+1.1,z],i)}   // rain = falling streaks
-    const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(r,3));rainL=new THREE.LineSegments(rg,new THREE.LineBasicMaterial({color:0xbfd4ee,transparent:true,opacity:.45,depthWrite:false}));rainL.frustumCulled=false;rainL.visible=false;scene.add(rainL)}
-  parts=new THREE.Points(g,new THREE.PointsMaterial({color:0xcfe3ff,size:.3,map:softTex(),transparent:true,opacity:.85,depthWrite:false}));parts.frustumCulled=false;scene.add(parts);partType=null}
+    const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(r,3));rainL=new THREE.LineSegments(rg,new THREE.LineBasicMaterial({color:0xbfd4ee,transparent:true,opacity:.45,depthWrite:false}));rainL.frustumCulled=false;rainL.visible=false;rainL.layers.set(1);scene.add(rainL)}
+  parts=new THREE.Points(g,new THREE.PointsMaterial({color:0xcfe3ff,size:.3,map:softTex(),transparent:true,opacity:.85,depthWrite:false}));parts.frustumCulled=false;parts.layers.set(1);scene.add(parts);partType=null}
 const PT={rain:{c:0xcfe3ff,s:.3,fall:45,wind:0},snow:{c:0xffffff,s:.5,fall:5,wind:2},sand:{c:0xd9a066,s:.4,fall:1.5,wind:28}};
 function updateWeather(dt){
-  wxTimer-=dt;if(wxTimer<=0){const opts=['clear','cloudy','rain','heavy','fog',MAPS[curMap].th.wx||'clear'];wxCur=opts[Math.random()*opts.length|0];wxTimer=40+Math.random()*50;if(state==='racing')toast('WEATHER: '+WX[wxCur].name.toUpperCase(),1500,'#9fd8ff')}
+  wxTimer-=dt;if(wxTimer<=0){const opts=['clear','cloudy','rain','heavy','fog',MAPS[curMap].th.wx||'clear'];wxCur=opts[Math.random()*opts.length|0];wxTimer=40+Math.random()*50;post.setLook(envKey,curMap,wxCur);if(state==='racing')toast('WEATHER: '+WX[wxCur].name.toUpperCase(),1500,'#9fd8ff')}
   const w=WX[wxCur],k=Math.min(1,dt*.35);for(const key of['grip','vis','dark'])wp[key]+=(w[key]-wp[key])*k;wp.n+=((w.n||0)-wp.n)*k;wp.wet+=((w.wet||0)-wp.wet)*k*.5;
   const storm=meR&&meR.char==='storm'&&meR.s.ab.t>0,vis=storm?Math.max(wp.vis,.7):wp.vis,e=track.env;
   e.fog.far=Math.max(60,2600*vis**1.3);e.fog.near=Math.min(200,e.fog.far*.15);
   fogTmp.set(w.fogc||0x9aa0a8);e.fog.color.copy(fogBase).lerp(fogTmp,(1-wp.vis)*(envT.hemi>.5?.6:.12));
   e.sun.intensity=envT.si*(1-wp.dark);e.hemi.intensity=envT.hemi*(1-wp.dark*.45);
-  e.road.roughness=.85-.55*wp.wet;e.road.metalness=.05+.35*wp.wet;
+  post.mirror.u.uWet.value=wp.wet;post.mirror.need=wp.wet>.03||track.sea;   // wet road puddles + reflections (sea always reflects)
+  VOL.uInt.value=envT.vol*(1+(1-wp.vis)*1.3);e.vol.forEach(m=>m.visible=VOL.uInt.value>.01);WIND.uWind.value=.7+wp.n*.9+(wxCur==='sand'?1:0);
   if(w.p&&w.p!==partType){partType=w.p;parts.material.color.set(PT[w.p].c);parts.material.size=PT[w.p].s}
   parts.visible=!!partType&&partType!=='rain'&&wp.n>.02;rainL.visible=partType==='rain'&&wp.n>.02;audio.weather(partType?wp.n:0,partType);
   if(rainL.visible){const a=rainL.geometry.attributes.position,v=a.array,f=45*dt;rainL.position.set(cam.position.x,cam.position.y-8,cam.position.z);
@@ -101,7 +108,7 @@ const softTex=(()=>{let t;return()=>{if(t)return t;const c=document.createElemen
 function makeFx(){rings=[];puffs=[];
   for(let i=0;i<10;i++){const m=new THREE.Mesh(new THREE.RingGeometry(.85,1,48),new THREE.MeshBasicMaterial({transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);rings.push({m,t:1,life:1,size:1})}
   for(let i=0;i<80;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:softTex(),transparent:true,opacity:0,depthWrite:false}));s.visible=false;scene.add(s);puffs.push({s,t:1,life:1,v:new THREE.Vector3(),size:1,op:.5})}}
-function ring(x,y,z,col,size,life=.6){const r=rings.reduce((a,b)=>b.t/b.life>a.t/a.life?b:a);r.m.material.color.set(col);r.m.position.set(x,y+.4,z);Object.assign(r,{t:0,life,size});r.m.visible=true}
+function ring(x,y,z,col,size,life=.6){const r=rings.reduce((a,b)=>b.t/b.life>a.t/a.life?b:a);r.m.material.color.set(col).multiplyScalar(2.5);r.m.position.set(x,y+.4,z);Object.assign(r,{t:0,life,size});r.m.visible=true}
 function puff(x,y,z,col,vx,vy,vz,life=.8,size=1.6,op=.45){const p=puffs.reduce((a,b)=>b.t/b.life>a.t/a.life?b:a);p.s.material.color.set(col);p.s.position.set(x,y,z);p.v.set(vx,vy,vz);Object.assign(p,{t:0,life,size,op});p.s.visible=true}
 function updateFx(dt){
   for(const r of rings){if(r.t>=r.life){r.m.visible=false;continue}r.t+=dt;const f=r.t/r.life;r.m.scale.setScalar(1+f*r.size);r.m.material.opacity=(1-f)*.8}
@@ -116,7 +123,7 @@ let racers=[],meR=null,S=null,traffic=[],trafficM=[],elimN=0;
 const BOTN=['RAVEN','KITE','NOVA','JINX','ROOK','ECHO','VEGA','ONYX'];
 function loadMap(id){
   clearRacers();scene.traverse(m=>{if(m!==scene)dispose(m)});scene.clear();
-  curMap=id;track=buildTrack(scene,MAPS[id],renderer,prefs.gfx);({P,T,R,N,seg}=track);makeParticles();makeFx();mini();
+  curMap=id;track=buildTrack(scene,MAPS[id],renderer,prefs.gfx,post.mirror);({P,T,R,N,seg}=track);post.sunDir=track.env.sunDir;makeParticles();makeFx();mini();
 }
 function newState(slot){const g=gridPos(track,slot);
   return{x:g.x,z:g.z,h:g.h,y:P[g.i].y,vx:0,vz:0,nit:100,total:g.total,last:g.i,nextCp:0,time:0,steer:0,hit:0,drift:false,boost:false,
@@ -125,7 +132,7 @@ function makeRacer(o){
   const car=CARS[o.car]?o.car:'comet',ch=CHARS[o.char]?o.char:'blaze',cf=CARS[car];
   const team=o.team??((o.slot||0)%2),hcol=HELMETS[o.helmet]?.col||CHARS[ch].col;
   const r={...o,car,char:ch,team,cfg:carCfg(cf),fin:null,pt:0,hits:0,kos:0,score:0,dp:0,out:false,lastInp:IDLE,mesh:makeCar(cf,{paint:o.paint,rim:o.rim,wing:o.wing,lamp:!!o.me,name:o.me?null:o.name,helmet:hcol,tagCol:sess?.mode==='team'?TEAMC[team]:null})};
-  r.s=newState(o.slot||0);r.mesh.position.set(r.s.x,r.s.y,r.s.z);r.mesh.rotation.y=r.s.h;scene.add(r.mesh);
+  headlights(r);r.s=newState(o.slot||0);r.mesh.position.set(r.s.x,r.s.y,r.s.z);r.mesh.rotation.y=r.s.h;scene.add(r.mesh);
   if(o.remote)r.t={x:r.s.x,z:r.s.z,h:r.s.h,tot:r.s.total,f:0};
   return r;
 }
@@ -137,7 +144,8 @@ function addBots(n,from){
   for(let i=0;i<n;i++){const r=makeRacer({id:'bot'+i,name:names[i],car:cars[Math.random()*cars.length|0],char:chars[Math.random()*chars.length|0],bot:true,slot:from+i});
     r.skill=base+(Math.random()-.5)*.06;r.lane=0;r.laneT=0;racers.push(r)}
 }
-const lampOn=()=>{const l=meR?.mesh.userData.lamp;if(l&&envT)l.intensity=envT.elev<5?3:0};
+const lampOn=()=>{const u=meR?.mesh.userData,l=u?.lamp;if(l&&envT){l.intensity=envT.elev<5?3:0;u.beams.forEach(b=>b.visible=envT.elev<5)}};
+function headlights(r){const hl=r.mesh?.userData.hl;if(hl)hl.emissiveIntensity=envT&&envT.elev<5?4:1.2}   // brighter (and blooming) after dark
 function menuScene(){
   if(state!=='menu')return;
   if(curMap!==prefs.map||!track)loadMap(prefs.map);else clearRacers();
@@ -610,7 +618,7 @@ function hud(){
 function loop(now){
   requestAnimationFrame(loop);
   const dtAll=Math.min((now-prev)/1000,.2),steps=Math.ceil(dtAll/.034)||1;let dt=dtAll/steps;prev=now;const inp=ctl.read(menuOpen());   // small fixed steps keep game time = real time on slow devices
-  if(!track||!meR){renderer.render(scene,cam);return}
+  if(!track||!meR){post.render(scene,cam,dtAll);return}
   const act=!paused&&['countdown','racing','roam'].includes(state);if(act!==wasActive){wasActive=act;act?ads.gameplayStart():ads.gameplayStop()}
   if(state==='countdown'&&!paused){cd-=dtAll;const n=Math.ceil(cd);if(n!==lastN){lastN=n;audio.beep(n>0?440:880,.25)}$('count').textContent=n>0?n:'GO!';
     if(cd<=0){state='racing';setTimeout(()=>{if(state!=='countdown')$('count').textContent=''},800)}}
@@ -639,7 +647,7 @@ function loop(now){
     const fw=s.vx*Math.sin(s.h)+s.vz*Math.cos(s.h);u.wheels.forEach(w=>w.rotation.x+=fw*dt/.48);
     const blz=r.s.ab.t>0&&r.char==='blaze';u.flames.forEach(f=>{f.visible=(s.boost||blz)&&state!=='countdown';f.scale.set(1,.7+Math.random()*.6,1)});
     u.shield.visible=s.shield>0||s.cloak>0;u.shield.material.color.set(s.cloak>0?0x8b5cf6:0x66ccff);
-    u.tl.emissiveIntensity=r.lastInp.brake>0.6?2.5:.6;if(u.tag){const dd=cam.position.distanceTo(m.position),k=clamp(dd*.045,.55,2.2);u.tag.scale.set(4*k,k,1)}
+    u.tl.emissiveIntensity=r.lastInp.brake>0.6?4:.8;if(u.tag){const dd=cam.position.distanceTo(m.position),k=clamp(dd*.045,.55,2.2);u.tag.scale.set(4*k,k,1)}
     const sp=Math.hypot(s.vx,s.vz);r.pt+=dt;
     if(r.pt>.05&&dist(r,meR)<90&&sp>8){r.pt=0;const bx=s.x-Math.sin(s.h)*2.2,bz=s.z-Math.cos(s.h)*2.2;
       if(s.drift)puff(bx,s.y+.4,bz,0xdddddd,(Math.random()-.5)*2,1.2,(Math.random()-.5)*2,.9,1.6,.4);            // tyre smoke
@@ -647,7 +655,8 @@ function loop(now){
       if(partType==='sand'&&sp>15)puff(bx,s.y+.3,bz,0xd9a066,(Math.random()-.5)*3,1,(Math.random()-.5)*3,.7,1.4,.3)}}   // dust
   if(sim&&meR.s.drift&&Math.hypot(S.vx,S.vz)>8&&state==='racing'&&Math.random()<.01)audio.beep(80,.05,'square',.02);
   audio.engine(Math.hypot(S.vx,S.vz)/meR.cfg.vmax||0,state!=='menu'&&state!=='loading',S.drift);
-  updateWeather(dt);updateFx(dt);track.follow(S.x,S.z);
+  updateWeather(dt);updateFx(dt);track.follow(S.x,S.z);track.tick(now/1000);WIND.uTime.value+=dt;
+  post.mirror.y=(S.inSc?S.scY:P[S.last].y)+.03;   // reflection plane follows the road height under the player
   if(sess?.online&&(state==='racing'||state==='roam'||state==='finished')&&now-lastSend>66){lastSend=now;
     net.s.emit('st',{x:S.x,z:S.z,h:S.h,f:(S.boost||(S.ab.t>0&&meR.char==='blaze')?1:0)|(S.shield>0?2:0)|(S.cloak>0?4:0)})}
   // Camera
@@ -661,12 +670,12 @@ function loop(now){
     cam.fov+=((60+sp/meR.cfg.vmax*16+(S.boost?10:0))-cam.fov)*Math.min(1,dt*4)}
   cam.updateProjectionMatrix();
   if(state!=='menu'&&state!=='loading')hud();else $('speedlines').style.opacity=0;
-  renderer.render(scene,cam);
+  post.render(scene,cam,dt);
 }
 const padMsg=()=>{$('pad').textContent=ctl.padId?'🎮 Controller connected: '+ctl.padId.slice(0,40)+' — D-pad/stick to move, A select, B back':'';if(ctl.padId&&state==='menu')document.querySelector('#menu .btn.big')?.focus()};
 addEventListener('gamepadconnected',()=>setTimeout(padMsg,100));addEventListener('gamepaddisconnected',()=>$('pad').textContent='');
 if(new URLSearchParams(location.search).has('autotest'))api('config').then(c=>{if(c.test)window.__ad=makeTestHook()});   // only on a server started with ACHOTA_TEST=1
-const makeTestHook=()=>({auto:false,net,get state(){return state},get me(){return meR&&{total:S.total,time:S.time,fin:meR.fin,hp:S.hp}},racers:()=>racers.map(r=>({name:r.name,bot:!!r.bot,remote:!!r.remote,fin:r.fin,out:r.out,score:r.score,tot:Math.round(prog(r))})),ctl});
+const makeTestHook=()=>({auto:false,post,VOL,cam,get track(){return track},net,get state(){return state},get me(){return meR&&{total:S.total,time:S.time,fin:meR.fin,hp:S.hp}},racers:()=>racers.map(r=>({name:r.name,bot:!!r.bot,remote:!!r.remote,fin:r.fin,out:r.out,score:r.score,tot:Math.round(prog(r))})),ctl});
 
 let wasActive=false;
 ads.hooks.mute=on=>audio.mute(on);
