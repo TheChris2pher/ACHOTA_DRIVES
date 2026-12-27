@@ -19,7 +19,12 @@ const IDLE={thr:0,brake:.5,steer:0,nitro:false,drift:false,hold:true};   // hold
 const store=(()=>{try{const s=window.CrazyGames?.SDK;if(s?.environment==='crazygames'&&s.data){s.data.getItem('ad_probe');return s.data}}catch{}return localStorage})();
 const LS={get(k,d){try{const v=store.getItem('ad_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{store.setItem('ad_'+k,JSON.stringify(v))}catch{}}};
 const prefs=Object.assign({car:'comet',char:'blaze',paint:null,rim:0xdddddd,wing:false,map:'sunset',wx:'map',tod:'map',mode:'classic',bots:3,diff:'normal',gfx:'high',vol:.6,mus:.35,cam:'chase',name:'',helmet:'std',keys:{},traffic:'on'},LS.get('prefs',{}));
-const save=()=>LS.set('prefs',prefs);
+// Settings and garage choices are saved on this device, and also on the account when logged in (sent 1.5 s after the last change)
+let prefsTimer=null;
+const save=()=>{LS.set('prefs',prefs);if(typeof token!=='undefined'&&token){clearTimeout(prefsTimer);prefsTimer=setTimeout(()=>{prefsTimer=null;pushPrefs()},1500)}};
+function pushPrefs(){if(!token)return;const {name,...p}=prefs;api('prefs',{method:'POST',token,body:{prefs:p}})}
+addEventListener('pagehide',()=>{if(!prefsTimer||!token)return;clearTimeout(prefsTimer);prefsTimer=null;const {name,...p}=prefs;   // closing the tab: send pending changes now
+  try{fetch('/api/prefs',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({prefs:p})})}catch{}});
 let token=LS.get('token',null),profile=null,netName=null;
 // On web portals (CrazyGames, Poki…) there is no game server, so guests earn XP locally instead.
 const PORTAL=!!window.ACHOTA_PORTAL;if(PORTAL)document.body.classList.add('portal');
@@ -428,7 +433,7 @@ $('go').onclick=()=>net.s.emit('start');$('leave').onclick=()=>{inLobby=false;to
 
 // ================= Server events =================
 const H={
-  connect(){net.s.emit('hello',{token,name:prefs.name},r=>{netName=r.name;if(token&&!r.user){token=null;profile=null;LS.set('token',null)}updChip();
+  connect(){net.s.emit('hello',{token,name:prefs.name},r=>{netName=r.name;if(token&&r.badToken){token=null;profile=null;LS.set('token',null)}updChip();
     if(sess?.online&&net.code&&net.key&&['loading','countdown','racing','finished','roam'].includes(state))net.s.emit('rejoin',{code:net.code,key:net.key},x=>toast(x?.ok?'RECONNECTED':'Connection lost — race ended',2000))})},
   disconnect(){if(sess?.online&&state!=='menu')toast('CONNECTION LOST — reconnecting…',4000,'#ff8a5a')},
   lobby(d){net.lobby=d;if(!inLobby)return;const me=d.players.find(p=>p.id===net.id),host=d.host===net.id;
@@ -527,9 +532,19 @@ function renderResults(d){
 $('again').onclick=()=>{if(sess?.kind==='private'){state='menu';inLobby=true;show('lobby');if(net.lobby){H.lobby(net.lobby)}}else again?.()};
 
 // ================= Account, profile, leaderboards =================
-async function refreshProfile(){if(!token){profile=null;updChip();return}const r=await api('me',{token});if(r.profile){profile=r.profile}else if(!r.err?.includes('reach')){token=null;LS.set('token',null);profile=null}updChip();buildGarage();buildChars()}
+// Stay logged in: the saved token is only dropped when the server says it is no longer valid (401), never when the server is
+// waking up, busy or unreachable; then we just try again a little later.
+async function refreshProfile(tries=0){if(!token){profile=null;updChip();return}const r=await api('me',{token});
+  if(r.profile){profile=r.profile;applyAccountPrefs(r.prefs)}else if(r.status===401){token=null;LS.set('token',null);profile=null}
+  else if(tries<6)setTimeout(()=>refreshProfile(tries+1),5000*(tries+1));
+  updChip();buildGarage();buildChars()}
+// Account settings win over this device's; a brand-new account takes this device's settings
+function applyAccountPrefs(p){if(!p){pushPrefs();return}const {name,...q}=p;Object.assign(prefs,q);LS.set('prefs',prefs);
+  $('gfx').value=prefs.gfx;setQuality(prefs.gfx);$('trafsel').value=prefs.traffic;$('camsel').value=prefs.cam;$('mus').value=prefs.mus;$('vol').value=prefs.vol;
+  audio.setMusic(prefs.mus);audio.setVol(prefs.vol);if(prefs.keys&&Object.keys(prefs.keys).length)ctl.binds={...ctl.binds,...prefs.keys};
+  if(state==='menu'){curMap=null;menuScene()}}
 async function auth(kind){$('aerr').textContent='';const r=await api(kind,{method:'POST',body:{name:$('uname').value,pass:$('upass').value}});
-  if(r.err)return $('aerr').textContent=r.err;token=r.token;LS.set('token',token);profile=r.profile;$('upass').value='';
+  if(r.err)return $('aerr').textContent=r.err;token=r.token;LS.set('token',token);profile=r.profile;$('upass').value='';applyAccountPrefs(r.prefs);
   if(net.s)net.s.emit('hello',{token},x=>{netName=x.name});updChip();buildGarage();buildChars();renderProfile();news(`<b>WELCOME</b> ${esc(profile.name)}`)}
 $('login').onclick=()=>auth('login');$('register').onclick=()=>auth('register');
 $('logout').onclick=async()=>{await api('logout',{method:'POST',token});token=null;LS.set('token',null);profile=null;if(net.s)net.s.emit('hello',{name:prefs.name},x=>{netName=x.name});updChip();buildGarage();buildChars();renderProfile()};

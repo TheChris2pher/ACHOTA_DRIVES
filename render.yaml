@@ -6,3 +6,8 @@ services:
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /api/health
+    envVars:
+      # Accounts and progress need a database that survives restarts (the free plan wipes local files).
+      # Paste a free PostgreSQL connection string (for example from Neon) when Render asks for it.
+      - key: DATABASE_URL
+        sync: false

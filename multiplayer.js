@@ -9,5 +9,5 @@ export function connect(h){
 }
 export async function api(path,{method='GET',body,token}={}){
   try{const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
-    return await r.json()}catch{return{err:'Server not reachable'}}
+    const j=await r.json().catch(()=>({err:'Server not reachable'}));return{...j,status:r.status}}catch{return{err:'Server not reachable',status:0}}
 }

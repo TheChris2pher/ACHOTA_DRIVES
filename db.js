@@ -44,8 +44,15 @@ export function login(name,pass){
   const a=Buffer.from(hashPw(String(pass||''),u.salt),'hex'),b=Buffer.from(u.hash,'hex');
   if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return{err:'Wrong username or password'};
   const token=crypto.randomBytes(24).toString('hex');db.tokens[sha(token)]={u:u.name.toLowerCase(),at:Date.now()};touch();
-  return{token,profile:profile(u.name)};
+  return{token,profile:profile(u.name),prefs:u.prefs||null};
 }
+// Garage choices and settings saved with the account, so they follow the player to any device. Only known keys, small values.
+const PREF_KEYS=['car','char','paint','rim','wing','helmet','cam','gfx','vol','mus','traffic','keys','map','mode','bots','diff','wx','tod'];
+export function getPrefs(u){return u.prefs||null}
+export function setPrefs(u,p){if(!p||typeof p!=='object')return{err:'Bad settings'};const o={};
+  for(const k of PREF_KEYS)if(k in p){const v=p[k];if(v===null||['string','number','boolean'].includes(typeof v))o[k]=typeof v==='string'?v.slice(0,40):v;else if(k==='keys'&&typeof v==='object')o.keys=JSON.parse(JSON.stringify(v).slice(0,3000)||'{}')}
+  u.prefs={...(u.prefs||{}),...o};u.prefsAt=Date.now();touch();return{ok:1}}
+export const storageKind=()=>pool?'postgres':'file';
 export function logout(token){if(token&&db.tokens[sha(token)]){delete db.tokens[sha(token)];touch()}}
 export function userByName(n){const u=db.users[String(n||'').toLowerCase()];return u?fix(u):null}
 export function userByToken(token){const t=token&&db.tokens[sha(String(token))];return t&&db.users[t.u]?fix(db.users[t.u]):null}

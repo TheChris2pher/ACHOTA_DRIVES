@@ -30,9 +30,10 @@ async function api(req,res,url){
   }
   if(req.method==='POST'&&url.pathname==='/api/logout'){DB.logout(bearer(req));return json(res,200,{ok:1})}
   if(req.method==='POST'&&url.pathname==='/api/friends'){if(!me)return json(res,401,{err:'Log in first'});const b=await readBody(req),r=DB.setFriend(me,b.name,!!b.remove);return json(res,r.err?400:200,{...r,profile:DB.profile(me.name)})}
-  if(url.pathname==='/api/health')return json(res,200,{ok:1,rooms:rooms.size,players:io.engine.clientsCount});
+  if(url.pathname==='/api/health')return json(res,200,{ok:1,rooms:rooms.size,players:io.engine.clientsCount,storage:DB.storageKind()});
+  if(req.method==='POST'&&url.pathname==='/api/prefs'){if(!me)return json(res,401,{err:'Not logged in'});const b=await readBody(req),r=DB.setPrefs(me,b.prefs);return json(res,r.err?400:200,r)}
   if(url.pathname==='/api/config')return json(res,200,{test:process.env.ACHOTA_TEST==='1'});   // test tools only when the server owner enables them
-  if(url.pathname==='/api/me')return me?json(res,200,{profile:DB.profile(me.name)}):json(res,401,{err:'Not logged in'});
+  if(url.pathname==='/api/me')return me?json(res,200,{profile:DB.profile(me.name),prefs:DB.getPrefs(me)}):json(res,401,{err:'Not logged in'});
   if(url.pathname==='/api/challenges')return me?json(res,200,DB.challenges(me)):json(res,401,{err:'Log in to track challenges'});
   if(url.pathname==='/api/profile'){const p=DB.profile(q.get('name'));return p?json(res,200,{profile:p}):json(res,404,{err:'No such player'})}
   if(url.pathname==='/api/board')return json(res,200,DB.board({type:q.get('type'),map:q.get('map'),car:q.get('car')||null,period:q.get('period'),p:+q.get('page')||1,me}));
@@ -170,7 +171,7 @@ io.on('connection',s=>{
   s.on('hello',(o,cb)=>{o=o||{};const u=DB.userByToken(o.token);
     if(u){s.data.user=u.name.toLowerCase();s.data.name=u.name;s.data.lvl=levelOf(u.xp)}
     else{s.data.user=null;s.data.lvl=1;const n=String(o.name||'').replace(/[^A-Za-z0-9_ ]/g,'').trim().slice(0,14);if(n)s.data.name=n}
-    cb?.({name:s.data.name,lvl:s.data.lvl,user:!!u})});
+    cb?.({name:s.data.name,lvl:s.data.lvl,user:!!u,badToken:!!o.token&&!u})});
   s.on('create',(lo,cb)=>{leave(s);const r={code:newCode(),kind:'private',map:'sunset',opt:{wx:'map',tod:'map',mode:'classic'},players:new Map(),host:null,state:'lobby'};
     rooms.set(r.code,r);const p=joinRoom(s,r,lo);cb?.({ok:1,code:r.code,id:p.pid,key:p.key});sync(r)});
   s.on('join',(c,lo,cb)=>{const r=rooms.get(String(c||'').toUpperCase().trim());
