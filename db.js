@@ -47,7 +47,7 @@ export function login(name,pass){
   return{token,profile:profile(u.name),prefs:u.prefs||null};
 }
 // Garage choices and settings saved with the account, so they follow the player to any device. Only known keys, small values.
-const PREF_KEYS=['car','char','paint','rim','wing','helmet','cam','gfx','vol','mus','traffic','keys','map','mode','bots','diff','wx','tod'];
+const PREF_KEYS=['car','char','paint','rim','wing','helmet','cam','gfx','vol','mus','traffic','keys','map','mode','bots','diff','wx','tod','assist','autogas'];
 export function getPrefs(u){return u.prefs||null}
 export function setPrefs(u,p){if(!p||typeof p!=='object')return{err:'Bad settings'};const o={};
   for(const k of PREF_KEYS)if(k in p){const v=p[k];if(v===null||['string','number','boolean'].includes(typeof v))o[k]=typeof v==='string'?v.slice(0,40):v;else if(k==='keys'&&typeof v==='object')o.keys=JSON.parse(JSON.stringify(v).slice(0,3000)||'{}')}

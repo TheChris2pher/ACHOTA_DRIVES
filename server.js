@@ -22,6 +22,8 @@ const json=(res,code,o)=>{res.writeHead(code,{'Content-Type':'application/json; 
 const readBody=req=>new Promise(ok=>{let d='';req.on('data',c=>{d+=c;if(d.length>1e4)req.destroy()});req.on('end',()=>{try{ok(JSON.parse(d||'{}'))}catch{ok({})}});req.on('error',()=>ok({}))});
 const bearer=req=>(req.headers.authorization||'').replace(/^Bearer\s+/,'');
 async function api(req,res,url){
+  {res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
+    if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}}   // portal builds call the API from another domain (tokens, no cookies)
   const ip=(req.headers['x-forwarded-for']||'').split(',')[0]||req.socket.remoteAddress,q=url.searchParams,me=DB.userByToken(bearer(req));
   if(req.method==='POST'&&(url.pathname==='/api/register'||url.pathname==='/api/login')){
     if(limited(ip))return json(res,429,{err:'Too many attempts. Wait a minute.'});
@@ -50,7 +52,8 @@ const srv=http.createServer((req,res)=>{
 });
 
 // ---------- Rooms ----------
-const io=new Server(srv),rooms=new Map(),tracks={},tr=id=>tracks[id]??=computeTrack(MAPS[id]);
+const io=new Server(srv,{cors:{origin:'*'}}),   // portal builds (e.g. Playgama) connect from their own domain
+  rooms=new Map(),tracks={},tr=id=>tracks[id]??=computeTrack(MAPS[id]);
 const rid=()=>crypto.randomBytes(9).toString('base64url');
 const newCode=()=>{let c;do c=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[crypto.randomInt(24)]).join('');while(rooms.has(c));return c};
 const col=v=>Number.isInteger(v)&&v>=0&&v<=0xffffff?v:null;

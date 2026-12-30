@@ -132,6 +132,9 @@ select:focus,input:focus{outline:3px solid #ff6a00}
 /* Web-portal build: no game server, so hide online-only features */
 .portal #rankedbtn,.portal [data-go=qm],.portal [data-go=private],.portal [data-go=boards],.portal [data-go=chal],.portal [data-go=profile],.portal #chip{display:none!important}
 body.sdkdev.racing #touch{display:none}body.sdkdev.touchui.racing #touch{display:flex}   /* on CrazyGames the SDK decides if touch controls show */
-.portal #fs{display:none!important}   /* portals provide their own fullscreen button */
+.onportal #fs{display:none!important}   /* portals provide their own fullscreen button */
 html,body{touch-action:manipulation}
 #trialbox .row .btn{flex:1}
+
+/* auto accelerate: no GAS button, a bigger BRAKE */
+body.autogas #touch [data-k=g]{display:none}body.autogas #touch [data-k=b]{width:84px;height:84px}

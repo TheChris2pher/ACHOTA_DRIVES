@@ -18,7 +18,7 @@ const IDLE={thr:0,brake:.5,steer:0,nitro:false,drift:false,hold:true};   // hold
 // Saves go to the CrazyGames Data module when the game runs on CrazyGames (synced with the player's account), else localStorage.
 const store=(()=>{try{const s=window.CrazyGames?.SDK;if(s?.environment==='crazygames'&&s.data){s.data.getItem('ad_probe');return s.data}}catch{}return localStorage})();
 const LS={get(k,d){try{const v=store.getItem('ad_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{store.setItem('ad_'+k,JSON.stringify(v))}catch{}}};
-const prefs=Object.assign({car:'comet',char:'blaze',paint:null,rim:0xdddddd,wing:false,map:'sunset',wx:'map',tod:'map',mode:'classic',bots:3,diff:'normal',gfx:'high',vol:.6,mus:.35,cam:'chase',name:'',helmet:'std',keys:{},traffic:'on'},LS.get('prefs',{}));
+const prefs=Object.assign({car:'comet',char:'blaze',paint:null,rim:0xdddddd,wing:false,map:'sunset',wx:'map',tod:'map',mode:'classic',bots:3,diff:'normal',gfx:'high',vol:.6,mus:.35,cam:'chase',name:'',helmet:'std',keys:{},traffic:'on',assist:'auto',autogas:'auto'},LS.get('prefs',{}));
 // Settings and garage choices are saved on this device, and also on the account when logged in (sent 1.5 s after the last change)
 let prefsTimer=null;
 const save=()=>{LS.set('prefs',prefs);if(typeof token!=='undefined'&&token){clearTimeout(prefsTimer);prefsTimer=setTimeout(()=>{prefsTimer=null;pushPrefs()},1500)}};
@@ -27,7 +27,9 @@ addEventListener('pagehide',()=>{if(!prefsTimer||!token)return;clearTimeout(pref
   try{fetch('/api/prefs',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({prefs:p})})}catch{}});
 let token=LS.get('token',null),profile=null,netName=null;
 // On web portals (CrazyGames, Poki…) there is no game server, so guests earn XP locally instead.
-const PORTAL=!!window.ACHOTA_PORTAL;if(PORTAL)document.body.classList.add('portal');
+// A portal build that is connected to our server (window.ACHOTA_SERVER) plays exactly like our own site: accounts, online races, leaderboards.
+const PORTAL=!!window.ACHOTA_PORTAL&&!window.ACHOTA_SERVER;if(PORTAL)document.body.classList.add('portal');if(window.ACHOTA_PORTAL)document.body.classList.add('onportal');
+addEventListener('achota-net',()=>{ensureNet();refreshProfile()});   // the server's socket.io script arrived (portal builds load it in the background)
 const level=()=>profile?profile.level:PORTAL?levelOf(LS.get('oxp',0)):1;
 const earnTip=()=>profile?'':PORTAL?' Finish races to earn XP.':' Log in to earn XP.';
 let trial=null;   // {kind:'car'|'char'|'helmet',id} unlocked for ONE race by watching a rewarded ad
@@ -364,6 +366,23 @@ function refreshMe(){if(state==='menu'){clearRacers();addMe({id:'me',slot:0});ca
 $('gfx').value=prefs.gfx;$('gfx').onchange=e=>{prefs.gfx=e.target.value;save();setQuality(prefs.gfx);if(state==='menu'){curMap=null;menuScene()}};
 $('trafsel').value=prefs.traffic;$('trafsel').onchange=e=>{prefs.traffic=e.target.value;save()};
 $('camsel').value=prefs.cam;$('camsel').onchange=e=>{prefs.cam=e.target.value;save()};
+$('assistsel').value=prefs.assist;$('assistsel').onchange=e=>{prefs.assist=e.target.value;save();easyUI()};
+$('gassel').value=prefs.autogas;$('gassel').onchange=e=>{prefs.autogas=e.target.value;save();easyUI()};
+// ---- Easy controls: steering assist keeps the car on the road, auto accelerate holds the gas (brake still works).
+// 'auto' means: touch screens get both (strong assist), keyboard and controller get light assist and normal gas.
+const isTouch=()=>matchMedia('(pointer:coarse)').matches||document.body.classList.contains('touchui');
+const assistLvl=()=>{const a=prefs.assist||'auto';return a==='off'?0:a==='light'?.45:a==='strong'?1:isTouch()?1:.45};
+const autoGas=()=>{const g=prefs.autogas||'auto';return g==='on'||(g==='auto'&&isTouch())};
+function easyUI(){document.body.classList.toggle('autogas',autoGas())}
+function easyInput(r,inp){const k=assistLvl(),gas=autoGas();if(!k&&!gas)return inp;
+  const o={...inp},s=r.s;
+  if(gas&&!o.brake)o.thr=1;
+  if(k&&sess?.mode!=='arena'){const sp=Math.hypot(s.vx,s.vz),look=Math.max(3,Math.round((9+sp*.5)/seg)),i=(s.last+look)%N,
+      d=ANG(Math.atan2(P[i].x-s.x,P[i].z-s.z)-s.h),help=clamp(-d*2.4,-1,1),free=Math.abs(inp.steer)<.15;
+    o.steer=clamp(free?help*k:inp.steer+help*k*.3,-1,1);   // no steering input: follow the road; steering: a gentle nudge only
+    if(k>=1&&!o.nitro){const far=(s.last+Math.round(50/seg))%N,curv=1-(T[s.last].x*T[far].x+T[s.last].z*T[far].z),safe=r.cfg.vmax*(1-Math.min(.6,curv*2.6));
+      if(sp>safe+6){o.thr=0;if(sp>safe+14)o.brake=Math.max(o.brake,.5)}}}   // strong: eases off before sharp corners
+  return o}
 ctl.onCam=()=>{prefs.cam=prefs.cam==='chase'?'hood':'chase';$('camsel').value=prefs.cam;save()};
 $('mus').value=prefs.mus;$('vol').value=prefs.vol;audio.setMusic(prefs.mus);audio.setVol(prefs.vol);
 $('mus').oninput=e=>{prefs.mus=+e.target.value;audio.setMusic(prefs.mus);save()};$('vol').oninput=e=>{prefs.vol=+e.target.value;audio.setVol(prefs.vol);save()};
@@ -540,7 +559,7 @@ async function refreshProfile(tries=0){if(!token){profile=null;updChip();return}
   updChip();buildGarage();buildChars()}
 // Account settings win over this device's; a brand-new account takes this device's settings
 function applyAccountPrefs(p){if(!p){pushPrefs();return}const {name,...q}=p;Object.assign(prefs,q);LS.set('prefs',prefs);
-  $('gfx').value=prefs.gfx;setQuality(prefs.gfx);$('trafsel').value=prefs.traffic;$('camsel').value=prefs.cam;$('mus').value=prefs.mus;$('vol').value=prefs.vol;
+  $('gfx').value=prefs.gfx;setQuality(prefs.gfx);$('trafsel').value=prefs.traffic;$('assistsel').value=prefs.assist||'auto';$('gassel').value=prefs.autogas||'auto';easyUI();$('camsel').value=prefs.cam;$('mus').value=prefs.mus;$('vol').value=prefs.vol;
   audio.setMusic(prefs.mus);audio.setVol(prefs.vol);if(prefs.keys&&Object.keys(prefs.keys).length)ctl.binds={...ctl.binds,...prefs.keys};
   if(state==='menu'){curMap=null;menuScene()}}
 async function auth(kind){$('aerr').textContent='';const r=await api(kind,{method:'POST',body:{name:$('uname').value,pass:$('upass').value}});
@@ -644,7 +663,7 @@ function loop(now){
   const sim=!paused&&['racing','roam','finished','countdown'].includes(state);
   for(let stp=0;stp<steps;stp++)if(sim){
     for(const r of racers){if(r.remote)continue;let i=IDLE;
-      if((state==='racing'||state==='roam')&&r.fin==null&&!r.out)i=r.me?(window.__ad?.auto===true?aiInput(r,dt):inp):r.bot?aiInput(r,dt):IDLE;
+      if((state==='racing'||state==='roam')&&r.fin==null&&!r.out)i=r.me?(window.__ad?.auto===true?aiInput(r,dt):easyInput(r,inp)):r.bot?aiInput(r,dt):IDLE;
       r.lastInp=i;drive(r,i,dt)}
     collide();
     if(state==='racing'&&sess.mode==='survival'&&!(sess.online&&sess.kind!=='solo')){   // offline / solo survival: eliminate the last driver every 20 s
@@ -703,5 +722,5 @@ if(PORTAL){const pb=document.querySelector('#menu [data-go=play]');pb.removeAttr
   pb.onclick=()=>{audio.init();audio.sfx('ui');startSolo()};
   const setup=document.createElement('button');setup.className='btn';setup.dataset.go='play';setup.textContent='RACE SETUP';pb.after(setup);
   setup.addEventListener('click',()=>{audio.init();audio.sfx('ui');show('play')})}
-setQuality(prefs.gfx);buildGarage();buildChars();menuScene();updChip();sel();ensureNet();refreshProfile();
+setQuality(prefs.gfx);buildGarage();buildChars();menuScene();updChip();sel();ensureNet();refreshProfile();easyUI();
 requestAnimationFrame(t=>{loop(t);ads.loadingStop()});
