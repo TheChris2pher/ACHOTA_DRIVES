@@ -18,7 +18,7 @@ export const COMBAT_MODES=['combat','arena','team'];                 // modes wh
 export const RECORD_MODES=['classic','trial'];                       // modes whose times count for world records
 export const ARENA={time:150,dmg:{emp:15,slow:20,overload:15},ko:3}; // Battle Arena: 150 s, damage per hit, points per KO
 export const SURVIVAL={first:15,every:20};                           // Survival: first elimination at 15 s, then every 20 s
-export const TEAM_PTS=[10,8,6,5,4];                                  // Team Battle: points by finishing position
+export const TEAM_PTS=[10,8,6,5,4,3];                                  // Team Battle: points by finishing position
 export const HELMETS={std:{name:'Team colours',lvl:1},carbon:{name:'Carbon',col:'#2b2b2b',lvl:2},gold:{name:'Gold',col:'#f5c542',lvl:4},chrome:{name:'Chrome',col:'#dfe6ee',lvl:6},inferno:{name:'Inferno',col:'#ff3b1a',lvl:8}};
 export const tierOf=r=>r>=1500?'Diamond':r>=1300?'Platinum':r>=1150?'Gold':r>=1000?'Silver':'Bronze';
 // Career: beat the target time (seconds) to complete an event. Targets = measured AI time + ~12%. Each event unlocks the next. "car" = loaned car for that event.

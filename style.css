@@ -40,7 +40,7 @@ select{font:inherit;margin-left:8px;padding:6px 10px;border-radius:8px}
 .card{font:700 15px Rajdhani,sans-serif;text-align:left;color:#fff;background:#1c1c22e6;border:2px solid #ffffff1a;border-radius:10px;padding:10px 12px;cursor:pointer}
 .card b{display:block;font:400 20px Bungee,sans-serif;color:#ff8a2a}.card.sel{border-color:#ff6a00;background:#3a1a10e6;box-shadow:0 0 18px #ff6a0055}
 #garage{justify-content:flex-end;padding-bottom:24px}#garage h2{margin-bottom:auto}
-input[type=text],#code{font:400 34px Bungee,sans-serif;text-align:center;width:230px;padding:8px;border-radius:12px;border:0;text-transform:uppercase}
+input[type=text],#code{font:400 34px Bungee,sans-serif;text-align:center;width:230px;max-width:80vw;padding:8px;border-radius:12px;border:0;text-transform:uppercase}
 #go{display:none}#plist{line-height:1.7}
 #ab{left:16px;bottom:64px;font:700 20px Rajdhani,sans-serif;background:#0008;padding:4px 12px;border-radius:10px}
 #rank{left:16px;top:12px;font:400 40px Bungee,sans-serif;text-shadow:0 4px 0 #0009}
@@ -130,7 +130,7 @@ select:focus,input:focus{outline:3px solid #ff6a00}
 #trialbox .panel{max-width:440px;text-align:center;padding:22px}
 #trialbox h3{margin:0 0 8px}
 /* Web-portal build: no game server, so hide online-only features */
-.portal #rankedbtn,.portal [data-go=qm],.portal [data-go=private],.portal [data-go=boards],.portal [data-go=chal],.portal [data-go=profile],.portal #chip{display:none!important}
+.portal #rankedbtn,.portal:not(.pgmp) [data-go=qm],.portal:not(.pgmp) [data-go=private],.portal [data-go=boards],.portal [data-go=chal],.portal [data-go=profile],.portal #chip{display:none!important}
 body.sdkdev.racing #touch{display:none}body.sdkdev.touchui.racing #touch{display:flex}   /* on CrazyGames the SDK decides if touch controls show */
 .onportal #fs{display:none!important}   /* portals provide their own fullscreen button */
 html,body{touch-action:manipulation}
@@ -138,3 +138,5 @@ html,body{touch-action:manipulation}
 
 /* auto accelerate: no GAS button, a bigger BRAKE */
 body.autogas #touch [data-k=g]{display:none}body.autogas #touch [data-k=b]{width:84px;height:84px}
+
+#code{width:310px;letter-spacing:2px}   /* Playgama room codes have 8 characters */

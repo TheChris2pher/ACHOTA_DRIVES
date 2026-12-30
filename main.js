@@ -6,7 +6,8 @@ import {CARS,carCfg} from './cars.js';
 import {CHARS,COMBAT,MODES,COMBAT_MODES,ARENA,SURVIVAL,TEAM_PTS,HELMETS,CAREER,tierOf,levelOf} from './characters.js';
 import {makeCar,drawPortrait,loadCarModels,TRAFFIC_GLB} from './carmodel.js';
 import {audio} from './audio.js';
-import {net,online,connect,api} from './multiplayer.js';
+import {net,online,connect,api,pgMode} from './multiplayer.js';
+import {pgSupported} from './pgnet.js';
 import {ads} from './ads.js';
 import {Post,qOf,VOL} from './fx.js';
 import {WIND} from './pbr.js';
@@ -326,7 +327,7 @@ function card(box,html,fn,selected,locked){const b=document.createElement('butto
 function toastMenu(s){news(`<b>LOCKED</b> ${s}`)}
 // ---- Rewarded "test drive": watch an ad to use one locked car / driver / helmet for the next race ----
 const TRIAL_SET={car:CARS,char:CHARS,helmet:HELMETS},trialName=t=>TRIAL_SET[t.kind]?.[t.id]?.name||t.id;
-const trialOk=()=>ads.canReward&&!online();   // online races are checked by the server, which only allows unlocked items
+const trialOk=()=>ads.canReward&&(!online()||pgMode());   // online races are checked by the server, which only allows unlocked items
 function lockedClick(b){const [kind,id]=(b.dataset.trial||'').split(':');if(!kind||!trialOk())return toastMenu(b.dataset.lock);offerTrial({kind,id},b.dataset.lock)}
 function offerTrial(t,why=''){document.getElementById('trialbox')?.remove();
   const d=document.createElement('div');d.id='trialbox';
@@ -418,32 +419,32 @@ function startSolo(ev){
   audio.init();clearTimeout(resTimer);if(!ev||!ev.id)ev=null;
   const mode=ev?ev.mode:prefs.mode,map=ev?ev.map:mode==='arena'?'arena':prefs.map;
   let bots=ev?ev.bots:mode==='trial'?0:+prefs.bots;if(['arena','team','survival'].includes(mode))bots=Math.max(bots,mode==='team'?3:2);
-  sess={kind:'solo',mode,bots,online:!!ensureNet(),career:ev};again=()=>startSolo(ev);
+  sess={kind:'solo',mode,bots,online:!!ensureNet()&&!pgMode(),career:ev};again=()=>startSolo(ev);
   const lo={...myLoadout(),...(ev?.car?{car:ev.car}:{})};
   if(sess.online){state='menu';show('hud');toast('LOADING…',4000);
     net.s.emit('solo',{map,mode,wx:ev?'map':prefs.wx,tod:ev?.tod||(ev?'map':prefs.tod),loadout:lo,career:ev?.id},r=>{if(r?.err){toast(r.err,3000,'#ff8a5a');setTimeout(toMenu,1500);return}net.id=r.id;net.key=r.key;net.code=null})}
   else{setupRace(map,{wx:ev?'map':prefs.wx,tod:ev?.tod||(ev?'map':prefs.tod),mode},[{id:'me',slot:0,...lo}],bots);state='countdown';cd=3}
 }
-$('roambtn').onclick=()=>{audio.init();sess={kind:'roam',mode:'classic',online:!!ensureNet()};
+$('roambtn').onclick=()=>{audio.init();sess={kind:'roam',mode:'classic',online:!!ensureNet()&&!pgMode()};
   if(sess.online)net.s.emit('roam',{map:prefs.map,loadout:myLoadout()},r=>{if(r?.err)return toast(r.err);net.id=r.id;net.key=r.key;net.code=r.room.code;
     setupRace(r.room.map,{wx:prefs.wx,tod:prefs.tod},r.room.players);state='roam';net.s.emit('loaded');toast('FREE ROAM · '+r.room.players.length+' online here',2500)});
   else{setupRace(prefs.map,{wx:prefs.wx,tod:prefs.tod},[{id:'me',slot:0}]);state='roam';toast('FREE ROAM (offline)',2000)}};
 
 // Quick match
 let mmOn=false;
-$('qgo').onclick=()=>{audio.init();if(!ensureNet())return $('qstat').textContent='Online play needs the game server (npm start).';
+$('qgo').onclick=()=>{audio.init();if(!ensureNet())return $('qstat').textContent=(pgMode()?'Online play is not available right now.':'Online play needs the game server (npm start).');
   const rk=ranked;mmOn=true;$('qstat').textContent='Searching for players…';$('qgo').disabled=true;sess={kind:rk?'ranked':'quick',mode:rk?'classic':$('qmode').value,online:true};again=()=>{show('qm');setRanked(rk);$('qgo').click()};
   net.s.emit('quick',{mode:$('qmode').value,ranked:rk,loadout:myLoadout()},r=>{if(r?.ok){net.id=r.id;net.key=r.key;net.code=r.code}else{mmOn=false;$('qgo').disabled=false;$('qstat').textContent=r?.err||'Could not join'}})};
 let ranked=false;
 function setRanked(v){ranked=v;$('qmhead').textContent=v?'RANKED MATCH':'QUICK MATCH';$('qmoderow').style.display=v?'none':'';
-  $('qmtxt').textContent=v?`Classic racing against other logged-in players. Your rating changes with every result.${profile?` Your rating: ${profile.rating} (${profile.tier}).`:' Log in first (Profile).'}`:'Finds other online players. Up to 5 per race. The race starts when 5 join or the timer ends.'}
+  $('qmtxt').textContent=v?`Classic racing against other logged-in players. Your rating changes with every result.${profile?` Your rating: ${profile.rating} (${profile.tier}).`:' Log in first (Profile).'}`:'Finds other online players. 1 to 6 players per race. The race starts when 6 join or the timer ends.'}
 $('rankedbtn').onclick=()=>{audio.init();show('qm');setRanked(true)};
 $('qcancel').onclick=()=>{if(mmOn){net.s.emit('leave');mmOn=false}$('qgo').disabled=false;$('qstat').textContent='';sess=null;show('menu')};
 // Private rooms
 let inLobby=false;
-$('create').onclick=()=>{audio.init();if(!ensureNet())return $('jerr').textContent='Online play needs the game server (npm start).';
+$('create').onclick=()=>{audio.init();if(!ensureNet())return $('jerr').textContent=(pgMode()?'Online play is not available right now.':'Online play needs the game server (npm start).');
   net.s.emit('create',myLoadout(),r=>{if(r.ok){net.id=r.id;net.key=r.key;net.code=r.code;sess={kind:'private',online:true};inLobby=true;again=()=>show('lobby');show('lobby')}})};
-$('joinbtn').onclick=()=>{audio.init();if(!ensureNet())return $('jerr').textContent='Online play needs the game server (npm start).';
+$('joinbtn').onclick=()=>{audio.init();if(!ensureNet())return $('jerr').textContent=(pgMode()?'Online play is not available right now.':'Online play needs the game server (npm start).');
   net.s.emit('join',$('code').value,myLoadout(),r=>{if(r.ok){net.id=r.id;net.key=r.key;net.code=r.code;sess={kind:'private',online:true};inLobby=true;again=()=>show('lobby');$('jerr').textContent='';show('lobby')}else $('jerr').textContent=r.err})};
 $('rdy').onclick=()=>{const me=net.lobby?.players.find(p=>p.id===net.id);net.s.emit('ready',!me?.ready)};
 $('lmap').onchange=e=>net.s.emit('map',e.target.value);$('lmode').onchange=e=>net.s.emit('opt','mode',e.target.value);
@@ -452,7 +453,7 @@ $('go').onclick=()=>net.s.emit('start');$('leave').onclick=()=>{inLobby=false;to
 
 // ================= Server events =================
 const H={
-  connect(){net.s.emit('hello',{token,name:prefs.name},r=>{netName=r.name;if(token&&r.badToken){token=null;profile=null;LS.set('token',null)}updChip();
+  connect(){net.s.emit('hello',{token,name:prefs.name,lvl:level()},r=>{netName=r.name;if(token&&r.badToken){token=null;profile=null;LS.set('token',null)}updChip();
     if(sess?.online&&net.code&&net.key&&['loading','countdown','racing','finished','roam'].includes(state))net.s.emit('rejoin',{code:net.code,key:net.key},x=>toast(x?.ok?'RECONNECTED':'Connection lost — race ended',2000))})},
   disconnect(){if(sess?.online&&state!=='menu')toast('CONNECTION LOST — reconnecting…',4000,'#ff8a5a')},
   lobby(d){net.lobby=d;if(!inLobby)return;const me=d.players.find(p=>p.id===net.id),host=d.host===net.id;
@@ -461,7 +462,7 @@ const H={
     $('plist').innerHTML=Array.from({length:d.max},(_,i)=>{const p=d.players[i];return p?`<div class="slot ${p.ready?'ok':''}"><i style="background:${CHARS[p.char].col}"></i><b>${p.id===net.id?'YOU':esc(p.name)}${p.id===d.host?' ★':''}</b><span>${CARS[p.car].name} · ${CHARS[p.char].name}</span><em>${p.ready?'READY':'not ready'}</em></div>`:`<div class="slot empty">Open slot</div>`}).join('');
     $('rdy').textContent=me?.ready?'UNREADY':'READY';const all=d.players.every(p=>p.ready);
     $('go').style.display=host&&all?'inline-block':'none';$('lhint').textContent=host?(all?'Everyone is ready — start when you like (1 player = solo online race).':'Waiting for everyone to press READY.'):'The host (★) picks the map, mode and weather.'},
-  mm(d){if(!mmOn)return;$('qstat').innerHTML=`<b>${d.players.length}/5 players</b> · ${MODES[d.mode]} · ${MAPS[d.map].name}<br>Race starts in <b>${d.left}s</b> (or when 5 join)<br>`+
+  mm(d){if(!mmOn)return;$('qstat').innerHTML=`<b>${d.players.length}/${d.max||6} players</b> · ${MODES[d.mode]} · ${MAPS[d.map].name}<br>Race starts in <b>${d.left}s</b> (or when 6 join)<br>`+
     d.players.map(p=>`<span class="pl"><i style="background:${CHARS[p.char].col}"></i>${p.id===net.id?'YOU':esc(p.name)} · ${CARS[p.car].name}</span>`).join('')},
   alone(){mmOn=false;$('qgo').disabled=false;$('qstat').innerHTML='Nobody else is searching right now.<br><button class="btn" id="qai">RACE AI INSTEAD</button>';
     $('qai').onclick=()=>{prefs.mode=$('qmode').value==='combat'?'combat':'classic';startSolo()}},
@@ -478,7 +479,8 @@ const H={
     const s=meR.s;if(d.type==='slow')s.slow=Math.max(s.slow,d.dur);else{s.emp=Math.max(s.emp,d.dur);if(d.type==='overload')s.slow=Math.max(s.slow,1.2)}if(d.hp!=null&&!d.ko)s.hp=d.hp;hitMe(d.type,esc(d.from))},
   fx(d){if(d.id===net.id)return;const r=racers.find(x=>x.id===d.id);if(r)fxAt(r,d.k)},
   atkres(d){toast(`${COMBAT[d.k]?.name||'OVERLOAD'}: ${d.hit} hit${d.blocked?` · ${d.blocked} blocked`:''}`,1100,'#ffd23f')},
-  results(d){clearTimeout(resTimer);showResults(d)},
+  results(d){clearTimeout(resTimer);if(PORTAL&&!profile)portalXP(d);showResults(d)},
+  hostgone(d){if(!sess?.online&&!inLobby&&!mmOn)return;mmOn=false;inLobby=false;$('qgo').disabled=false;toast((d?.msg||'The room was closed.')+' Back to the menu.',3500,'#ffb347');toMenu()},
   elim(d){const r=racers.find(x=>x.id===d.id);if(r)eliminate(r)},
   ko(d){const v=racers.find(x=>x.id===d.id),b=racers.find(x=>x.id===d.by);if(b){b.kos++}if(v?.me)respawn(v,esc(d.byName));else if(b?.me){toast('KO! +'+ARENA.ko,1200,'#ffd23f');audio.sfx('record')}if(v&&!v.me)ring(v.mesh.position.x,v.mesh.position.y,v.mesh.position.z,0xff2a1a,10,.6)},
   score(list){for(const x of list){const r=racers.find(y=>y.id===x.id);if(r){r.score=x.s;r.kos=x.kos}}},
@@ -507,6 +509,10 @@ function localResults(note){
     const xp=(fin?40:10)+(won?30:0)+(pb?20:0)+(sess.mode==='arena'?30:0),l0=level();LS.set('oxp',LS.get('oxp',0)+xp);
     note=`+${xp} XP · Level ${level()}${level()>l0?' — <b>LEVEL UP!</b> New cars, drivers or helmets may be unlocked.':''}`;if(level()>l0){buildGarage();buildChars()}}
   showResults({res:null,mine:{xp:0,pb},note,local:true})}
+// Portals keep XP in this browser: an online race there earns it the same way as an AI race
+function portalXP(d){const me=d.res?.find(x=>x.id===net.id);if(!me)return;
+  const fin=me.time!=null,won=me.place===1&&d.res.length>1&&(sess?.mode!=='survival'||!me.out),xp=(fin?40:10)+(won?30:0)+(sess?.mode==='arena'?30:0)+15,l0=level();
+  LS.set('oxp',LS.get('oxp',0)+xp);d.guest=false;d.mine={...d.mine,xp,level:level(),levelUp:level()>l0};if(level()>l0){buildGarage();buildChars()}}
 let adWait=false;
 async function showResults(d){
   if(!sess||!meR||adWait)return;
@@ -553,7 +559,7 @@ $('again').onclick=()=>{if(sess?.kind==='private'){state='menu';inLobby=true;sho
 // ================= Account, profile, leaderboards =================
 // Stay logged in: the saved token is only dropped when the server says it is no longer valid (401), never when the server is
 // waking up, busy or unreachable; then we just try again a little later.
-async function refreshProfile(tries=0){if(!token){profile=null;updChip();return}const r=await api('me',{token});
+async function refreshProfile(tries=0){if(!token||PORTAL){profile=null;updChip();return}const r=await api('me',{token});
   if(r.profile){profile=r.profile;applyAccountPrefs(r.prefs)}else if(r.status===401){token=null;LS.set('token',null);profile=null}
   else if(tries<6)setTimeout(()=>refreshProfile(tries+1),5000*(tries+1));
   updChip();buildGarage();buildChars()}
@@ -717,7 +723,8 @@ const makeTestHook=()=>({auto:false,post,VOL,cam,get track(){return track},net,g
 
 let wasActive=false;
 ads.hooks.mute=on=>audio.mute(on);
-ads.init().then(()=>{if(ads.device){document.body.classList.add('sdkdev');document.body.classList.toggle('touchui',ads.device!=='desktop')}});
+ads.init().then(()=>{if(pgMode()&&pgSupported())document.body.classList.add('pgmp');   // Playgama: quick match + private rooms through Bridge Multiplayer
+  if(ads.device){document.body.classList.add('sdkdev');document.body.classList.toggle('touchui',ads.device!=='desktop')}});
 if(PORTAL){const pb=document.querySelector('#menu [data-go=play]');pb.removeAttribute('data-go');pb.textContent='RACE NOW';
   pb.onclick=()=>{audio.init();audio.sfx('ui');startSolo()};
   const setup=document.createElement('button');setup.className='btn';setup.dataset.go='play';setup.textContent='RACE SETUP';pb.after(setup);

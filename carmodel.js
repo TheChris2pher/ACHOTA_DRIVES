@@ -31,7 +31,8 @@ export function loadCarModels(){
 // (where the mask is a little off) are repainted too, so no patches of the original colour show through.
 function bodyColour(p){try{const img=p.mat.map?.image,uv=p.geo.attributes.uv,col=p.geo.attributes.color;if(!img||!uv||!col)return null;
   const W=128,H=128,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,W,H);const d=x.getImageData(0,0,W,H).data;
-  let r=0,g=0,b=0,n=0;for(let i=0;i<uv.count;i+=7){if(col.getX(i)<.5)continue;const u=Math.min(W-1,Math.max(0,uv.getX(i)*W|0)),v=Math.min(H-1,Math.max(0,uv.getY(i)*H|0)),k=(v*W+u)*4;r+=d[k];g+=d[k+1];b+=d[k+2];n++}
+  const tm=p.mat.map;tm.updateMatrix();const q=new THREE.Vector2();   // quantized UVs carry a texture transform (KHR_texture_transform)
+  let r=0,g=0,b=0,n=0;for(let i=0;i<uv.count;i+=7){if(col.getX(i)<.5)continue;q.set(uv.getX(i),uv.getY(i)).applyMatrix3(tm.matrix);const u=Math.min(W-1,Math.max(0,q.x*W|0)),v=Math.min(H-1,Math.max(0,q.y*H|0)),k=(v*W+u)*4;r+=d[k];g+=d[k+1];b+=d[k+2];n++}
   if(!n)return null;const C=new THREE.Color(r/n/255,g/n/255,b/n/255),hsl={};C.getHSL(hsl);return hsl.s>.25?C:null}catch(e){return null}}
 export const carModelsReady=()=>Object.keys(carTpl).length>0;
 

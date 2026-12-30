@@ -46,7 +46,7 @@
 </section>
 
 <section id="qm" class="screen"><h2 id="qmhead">QUICK MATCH</h2>
-  <p class="tag" id="qmtxt">Finds other online players. Up to 5 per race. The race starts when 5 join or the timer ends.</p>
+  <p class="tag" id="qmtxt">Finds other online players. 1 to 6 players per race. The race starts when 6 join or the timer ends.</p>
   <div class="row" id="qmoderow"><label class="tag">Mode <select id="qmode"><option value="classic">Classic Racing</option><option value="combat">Combat Racing</option><option value="team">Team Battle</option><option value="survival">Survival Race</option><option value="arena">Battle Arena</option></select></label></div>
   <div id="qstat" class="panel tag"></div>
   <div class="row"><button id="qgo" class="btn big">FIND MATCH</button><button id="qcancel" class="btn back">CANCEL</button></div>
@@ -55,12 +55,12 @@
 <section id="private" class="screen"><h2>PRIVATE ROOM</h2>
   <button id="create" class="btn big">CREATE ROOM</button>
   <p class="tag">or join a friend's room</p>
-  <div class="row"><input id="code" maxlength="4" placeholder="CODE" autocomplete="off"><button id="joinbtn" class="btn">JOIN</button></div>
+  <div class="row"><input id="code" maxlength="8" placeholder="CODE" autocomplete="off"><button id="joinbtn" class="btn">JOIN</button></div>
   <p id="jerr" class="tag err"></p>
   <button class="btn back" data-go="menu">BACK</button>
 </section>
 
-<section id="lobby" class="screen"><h2>ROOM <b id="rcode"></b></h2><p class="tag">Share this code with friends (up to 5 players)</p>
+<section id="lobby" class="screen"><h2>ROOM <b id="rcode"></b></h2><p class="tag">Share this code with friends (up to 6 players)</p>
   <div id="plist" class="panel slots"></div>
   <div class="row">
     <label class="tag">Map <select id="lmap"></select></label>
