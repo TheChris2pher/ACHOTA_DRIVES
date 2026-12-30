@@ -6,7 +6,9 @@ import {MeshoptDecoder} from './meshopt.js';
 // and the build copies each model to the top level as cars_<name>.glb / env_<name>.glb.
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache=new Map();
-export const modelURL=path=>window.ACHOTA_FLAT?'./'+path.replace('/','_'):'./models/'+path;
+// window.ACHOTA_REMOTE_MODELS (e.g. ['env']): those kinds come from the game server (window.ACHOTA_SERVER) to keep a portal zip small.
+export const modelURL=path=>(window.ACHOTA_SERVER&&(window.ACHOTA_REMOTE_MODELS||[]).includes(path.split('/')[0]))?window.ACHOTA_SERVER.replace(/\/$/,'')+'/models/'+path
+  :window.ACHOTA_FLAT?'./'+path.replace('/','_'):'./models/'+path;
 
 // Loads a model once. Resolves to {parts:[{geo,mat,local}], box}; each part keeps its node transform (geometry is quantized, so it is not baked).
 export function loadModel(path){

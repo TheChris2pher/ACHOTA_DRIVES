@@ -48,7 +48,7 @@ const srv=http.createServer((req,res)=>{
   const f=path.normalize(path.join(root,p));
   if(!f.startsWith(root+path.sep)||!types[path.extname(f)]||HIDDEN.has(path.basename(f))){res.writeHead(404);return res.end('Not found')}
   fs.readFile(f,(e,d)=>{if(e){res.writeHead(404);return res.end('Not found')}
-    const ext=path.extname(f);res.writeHead(200,BINARY.has(ext)?{'Content-Type':types[ext],'Cache-Control':'public, max-age=86400'}:{'Content-Type':types[ext]+'; charset=utf-8'});res.end(d)});
+    const ext=path.extname(f);res.writeHead(200,BINARY.has(ext)?{'Content-Type':types[ext],'Cache-Control':'public, max-age=86400','Access-Control-Allow-Origin':'*'}:{'Content-Type':types[ext]+'; charset=utf-8'});res.end(d)});
 });
 
 // ---------- Rooms ----------

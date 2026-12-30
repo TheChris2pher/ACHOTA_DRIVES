@@ -20,7 +20,9 @@ fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(path.join(out,'lib'),{re
 for(const f of CLIENT)fs.copyFileSync(path.join(root,f),path.join(out,f));
 fs.copyFileSync(path.join(root,'lib/three.module.js'),path.join(out,'lib/three.module.js'));
 // 3D models: kept in models/<kind>/ ; CrazyGames wants loose top-level files, so there they become <kind>_<name>.glb (see assets.js modelURL)
-for(const kind of fs.readdirSync(path.join(root,'models')))for(const f of fs.readdirSync(path.join(root,'models',kind)).filter(f=>f.endsWith('.glb'))){
+// Playgama: scenery models are streamed from the live server (see REMOTE below), so the zip stays small; car models stay inside
+const REMOTE=portal==='playgama'?['env']:[];
+for(const kind of fs.readdirSync(path.join(root,'models')).filter(k=>!REMOTE.includes(k)))for(const f of fs.readdirSync(path.join(root,'models',kind)).filter(f=>f.endsWith('.glb'))){
   if(target==='crazygames')fs.copyFileSync(path.join(root,'models',kind,f),path.join(out,kind+'_'+f));
   else{fs.mkdirSync(path.join(out,'models',kind),{recursive:true});fs.copyFileSync(path.join(root,'models',kind,f),path.join(out,'models',kind,f))}}
 
@@ -30,7 +32,7 @@ html=html.replace(/<script src="\/socket\.io\/socket\.io\.js"><\/script>\n?/,'')
 // Playgama plays exactly like our own site: it connects to the live game server for accounts, online races and leaderboards.
 // The server's socket.io script is loaded in the background, so a sleeping server never holds up the game.
 const SERVER=portal==='playgama'?(process.env.PLAYGAMA_SERVER||'https://achota-drives.chris2pr.com'):'';
-const cfg=`window.ACHOTA_PORTAL=${JSON.stringify(portal)}`+(SERVER?`;window.ACHOTA_SERVER=${JSON.stringify(SERVER)};(function(){var s=document.createElement('script');s.src=window.ACHOTA_SERVER+'/socket.io/socket.io.js';s.async=true;s.onload=function(){dispatchEvent(new Event('achota-net'))};document.head.appendChild(s)})()`:'')+(target==='crazygames'?';window.ACHOTA_NOADS=true;window.ACHOTA_FLAT=true':'')+(portal==='gamedistribution'?`;window.ACHOTA_GD_ID=${JSON.stringify(gdId)}`:'');
+const cfg=`window.ACHOTA_PORTAL=${JSON.stringify(portal)}`+(SERVER?`;window.ACHOTA_SERVER=${JSON.stringify(SERVER)};window.ACHOTA_REMOTE_MODELS=${JSON.stringify(REMOTE)};(function(){var s=document.createElement('script');s.src=window.ACHOTA_SERVER+'/socket.io/socket.io.js';s.async=true;s.onload=function(){dispatchEvent(new Event('achota-net'))};document.head.appendChild(s)})()`:'')+(target==='crazygames'?';window.ACHOTA_NOADS=true;window.ACHOTA_FLAT=true':'')+(portal==='gamedistribution'?`;window.ACHOTA_GD_ID=${JSON.stringify(gdId)}`:'');
 if(portal==='crazygames')   // start the SDK first: its Data module (saved progress) must be ready before the game reads its saves
   html=html.replace('<script type="module" src="main.js"></script>',`<script>${cfg}</script>\n<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>\n<script type="module">window.ACHOTA_SDK_READY=(async()=>{try{await window.CrazyGames.SDK.init()}catch(e){console.warn('[ads] SDK init failed',e)}})();await window.ACHOTA_SDK_READY;import('./main.js')</script>`);
 else html=html.replace('<script type="module" src="main.js"></script>',`<script>${cfg}</script>\n<script type="module" src="main.js"></script>`);
