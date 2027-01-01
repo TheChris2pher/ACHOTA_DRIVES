@@ -659,6 +659,7 @@ function hud(){
 }
 
 // ================= Main loop =================
+window.fgwfPlayState = () => ['racing','roam'].includes(state)?paused?'hold':'on':'off';
 function loop(now){
   requestAnimationFrame(loop);
   const dtAll=Math.min((now-prev)/1000,.2),steps=Math.ceil(dtAll/.034)||1;let dt=dtAll/steps;prev=now;const inp=ctl.read(menuOpen());   // small fixed steps keep game time = real time on slow devices
